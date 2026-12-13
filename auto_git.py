@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 import subprocess
 import sys
 from datetime import datetime
@@ -9,6 +10,19 @@ def run(cmd: list[str], check: bool = True) -> str:
         print(f"Erro ao executar {' '.join(cmd)}:\n{result.stderr.strip()}")
         sys.exit(1)
     return result.stdout.strip()
+
+def ensure_repo_initialized():
+    if not os.path.isdir(".git"):
+        print("Repositório Git não encontrado. Inicializando...")
+        run(["git", "init", "-b", "main"])
+        print("Repositório inicializado no ramo 'main'.")
+
+    remotes = run(["git", "remote"], check=False).splitlines()
+    if "origin" not in remotes:
+        repo_url = input("Nenhum remote 'origin' configurado. Cole a URL do GitHub (ou Enter para pular): ").strip()
+        if repo_url:
+            run(["git", "remote", "add", "origin", repo_url])
+            print(f"Remote 'origin' adicionado: {repo_url}")
 
 def get_changed_files() -> list[str]:
     status = run(["git", "status", "--porcelain"])
@@ -25,24 +39,25 @@ def get_next_version(bump: str) -> str:
         major, minor, patch = major + 1, 0, 0
     elif bump == "minor":
         minor, patch = minor + 1, 0
-    else:  # patch
+    else:
         patch += 1
 
     return f"v{major}.{minor}.{patch}"
 
 def main():
+    ensure_repo_initialized()
+
     files = get_changed_files()
     if not files:
         print("Nenhuma alteração pendente para commit.")
         return
 
-    print(f"Arquivos modificados ({len(files)}):")
+    print(f"\nArquivos modificados ({len(files)}):")
     for f in files[:10]:
         print(f"  - {f}")
     if len(files) > 10:
         print(f"  ... e mais {len(files) - 10} arquivo(s).")
 
-    # Mensagem passada por argumento ou gerada automaticamente
     custom_msg = " ".join(sys.argv[1:]).strip() if len(sys.argv) > 1 else ""
     if not custom_msg:
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -51,7 +66,6 @@ def main():
     else:
         commit_msg = custom_msg
 
-    # Pergunta opcional de tag de versão (pressione Enter para pular)
     bump = input("\nCriar tag de versão? [p]atch / [m]inor / [M]ajor / [Enter = só commit]: ").strip()
 
     run(["git", "add", "."])
@@ -64,11 +78,10 @@ def main():
         run(["git", "tag", "-a", new_tag, "-m", f"Release {new_tag}: {commit_msg}"])
         print(f"Tag criada: {new_tag}")
 
-    # Faz push automaticamente se houver um remote 'origin' configurado
     remotes = run(["git", "remote"], check=False).splitlines()
     if "origin" in remotes:
-        branch = run(["git", "branch", "--show-current"])
-        run(["git", "push", "origin", branch], check=False)
+        branch = run(["git", "branch", "--show-current"]) or "main"
+        run(["git", "push", "-u", "origin", branch], check=False)
         if bump in ("p", "m", "M"):
             run(["git", "push", "origin", "--tags"], check=False)
         print(f"Sincronizado com origin/{branch}.")
