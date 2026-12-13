@@ -1,0 +1,68 @@
+export type TrackType = 'video' | 'audio' | 'subtitle';
+
+export type KeyframeProperty = 'x' | 'y' | 'scale' | 'rotation' | 'opacity';
+
+export interface Resolution {
+  width: number;
+  height: number;
+}
+
+export interface Keyframe {
+  time: number;
+  property: KeyframeProperty;
+  value: number;
+}
+
+export interface ChromaKeyConfig {
+  enabled: boolean;
+  color: string;
+  similarity: number;
+  smoothness: number;
+  spill: number;
+}
+
+export interface ColorAdjust {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  temperature: number;
+  preset?: string;
+}
+
+export interface Subtitle {
+  text: string;
+  fontSize?: number;
+  color?: string;
+  backgroundColor?: string;
+  positionY?: number;
+}
+
+export interface Clip {
+  id: string;
+  sourceUrl: string;
+  startTime: number;
+  duration: number;
+  trimStart: number;
+  speed: number;
+  keyframes: Keyframe[];
+  chromaKey?: ChromaKeyConfig;
+  colorAdjust?: ColorAdjust;
+  subtitleText?: string;
+  subtitle?: Subtitle;
+}
+
+export interface Track {
+  id: string;
+  type: TrackType;
+  clips: Clip[];
+  muted: boolean;
+  locked: boolean;
+}
+
+export interface Project {
+  id: string;
+  duration: number;
+  fps: number;
+  resolution: Resolution;
+  tracks: Track[];
+}
