@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { useTimelineStore } from '../state/useTimelineStore';
+import { AudioLibraryModal } from './AudioLibraryModal';
 import { EffectsPanel } from './EffectsPanel';
 import { SubtitleEditor } from './SubtitleEditor';
 
@@ -16,7 +17,7 @@ export function Toolbar() {
   } = useTimelineStore();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [activePanel, setActivePanel] = useState<'effects' | 'subtitles' | null>(null);
+  const [activePanel, setActivePanel] = useState<'effects' | 'subtitles' | 'audio' | null>(null);
 
   const selectedClip = project.tracks
     .flatMap((t) => t.clips)
@@ -71,7 +72,10 @@ export function Toolbar() {
       {activePanel === 'subtitles' && (
         <SubtitleEditor selectedClip={selectedClip} onClose={() => setActivePanel(null)} />
       )}
-      <footer className="flex shrink-0 items-center justify-around border-t border-neutral-800 bg-neutral-950 px-2 py-2">
+      {activePanel === 'audio' && (
+        <AudioLibraryModal onClose={() => setActivePanel(null)} />
+      )}
+      <footer className="flex shrink-0 items-center justify-between gap-1.5 overflow-x-auto border-t border-neutral-800 bg-neutral-950 px-2 py-2">
       <input
         ref={fileInputRef}
         type="file"
@@ -125,6 +129,16 @@ export function Toolbar() {
         }`}
       >
         Legendas
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setActivePanel((prev) => (prev === 'audio' ? null : 'audio'))}
+        className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2.5 text-xs font-medium ${
+          activePanel === 'audio' ? 'bg-emerald-600 text-white' : 'bg-neutral-800 text-neutral-100'
+        }`}
+      >
+        Música
       </button>
 
       <button
