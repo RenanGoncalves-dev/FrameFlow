@@ -47,6 +47,7 @@ export interface Clip {
   keyframes: Keyframe[];
   chromaKey?: ChromaKeyConfig;
   colorAdjust?: ColorAdjust;
+  stabilized?: boolean;
   subtitleText?: string;
   subtitle?: Subtitle;
 }

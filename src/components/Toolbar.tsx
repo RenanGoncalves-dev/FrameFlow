@@ -1,5 +1,6 @@
-import { useRef, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { useTimelineStore } from '../state/useTimelineStore';
+import { EffectsPanel } from './EffectsPanel';
 
 const SPEED_PRESETS = [0.5, 1, 1.5, 2] as const;
 
@@ -14,6 +15,7 @@ export function Toolbar() {
   } = useTimelineStore();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [showEffects, setShowEffects] = useState(false);
 
   const selectedClip = project.tracks
     .flatMap((t) => t.clips)
@@ -61,7 +63,11 @@ export function Toolbar() {
   };
 
   return (
-    <footer className="flex shrink-0 items-center justify-around border-t border-neutral-800 bg-neutral-950 px-2 py-2">
+    <>
+      {showEffects && selectedClip && (
+        <EffectsPanel clip={selectedClip} onClose={() => setShowEffects(false)} />
+      )}
+      <footer className="flex shrink-0 items-center justify-around border-t border-neutral-800 bg-neutral-950 px-2 py-2">
       <input
         ref={fileInputRef}
         type="file"
@@ -99,11 +105,23 @@ export function Toolbar() {
       <button
         type="button"
         disabled={!selectedClip}
+        onClick={() => setShowEffects((prev) => !prev)}
+        className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-3 text-xs font-medium disabled:opacity-40 ${
+          showEffects && selectedClip ? 'bg-indigo-600 text-white' : 'bg-neutral-800 text-neutral-100'
+        }`}
+      >
+        Visual
+      </button>
+
+      <button
+        type="button"
+        disabled={!selectedClip}
         onClick={() => selectedClip && removeClip(selectedClip.id)}
         className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-rose-900/60 px-3 text-xs font-medium text-rose-200 disabled:opacity-40 active:bg-rose-800"
       >
         Excluir
       </button>
     </footer>
+    </>
   );
 }

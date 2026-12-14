@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { createPreviewRenderer, type PreviewRenderer } from '../engine/previewRenderer';
 import { useTimelineStore } from '../state/useTimelineStore';
 import type { Clip } from '../types/timeline';
 
@@ -12,6 +13,8 @@ function formatTime(seconds: number): string {
 export function PlayerPreview() {
   const { project, currentTime, isPlaying, setCurrentTime, setPlaying } = useTimelineStore();
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rendererRef = useRef<PreviewRenderer | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
 
@@ -25,6 +28,17 @@ export function PlayerPreview() {
     }
     return null;
   }, [project.tracks, currentTime]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const renderer = createPreviewRenderer(canvas);
+    rendererRef.current = renderer;
+    return () => {
+      renderer.dispose();
+      rendererRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isPlaying) {
@@ -57,9 +71,15 @@ export function PlayerPreview() {
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !activeVideo) return;
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+    if (!video || !activeVideo) {
+      renderer.clear();
+      return;
+    }
     const { clip } = activeVideo;
-    const targetTime = (currentTime - clip.startTime) * clip.speed + clip.trimStart;
+    const localTime = Math.max(0, currentTime - clip.startTime);
+    const targetTime = localTime * clip.speed + clip.trimStart;
     if (video.playbackRate !== clip.speed) video.playbackRate = clip.speed;
     if (Math.abs(video.currentTime - targetTime) > 0.15) {
       video.currentTime = Math.max(0, targetTime);
@@ -69,7 +89,15 @@ export function PlayerPreview() {
     } else if (!isPlaying && !video.paused) {
       video.pause();
     }
+    renderer.renderFrame(video, clip, localTime);
   }, [activeVideo, currentTime, isPlaying]);
+
+  const handleVideoFrameReady = () => {
+    const video = videoRef.current;
+    const renderer = rendererRef.current;
+    if (!video || !renderer || !activeVideo) return;
+    renderer.renderFrame(video, activeVideo.clip, Math.max(0, currentTime - activeVideo.clip.startTime));
+  };
 
   const togglePlay = () => {
     if (project.duration <= 0) return;
@@ -79,16 +107,19 @@ export function PlayerPreview() {
   return (
     <section className="flex flex-1 flex-col items-center justify-center gap-2 overflow-hidden bg-neutral-950 p-3">
       <div className="relative flex aspect-[9/16] h-full max-h-[42dvh] items-center justify-center overflow-hidden rounded-xl border border-neutral-800 bg-black">
+        <canvas ref={canvasRef} width={540} height={960} className="h-full w-full object-contain" />
         {activeVideo ? (
           <video
             ref={videoRef}
             src={activeVideo.clip.sourceUrl}
             playsInline
             muted={activeVideo.muted}
-            className="h-full w-full object-contain"
+            onLoadedData={handleVideoFrameReady}
+            onSeeked={handleVideoFrameReady}
+            className="hidden"
           />
         ) : (
-          <span className="px-4 text-center text-xs text-neutral-500">
+          <span className="pointer-events-none absolute px-4 text-center text-xs text-neutral-500">
             Importe um vídeo para visualizar
           </span>
         )}

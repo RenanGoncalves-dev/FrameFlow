@@ -24,6 +24,7 @@ type TimelineAction =
   | { type: 'REMOVE_CLIP'; clipId: string }
   | { type: 'SPLIT_CLIP'; clipId: string; splitTime: number; newClipId: string }
   | { type: 'SET_CLIP_SPEED'; clipId: string; speed: number }
+  | { type: 'UPDATE_CLIP'; clipId: string; patch: Partial<Clip> }
   | { type: 'SET_CURRENT_TIME'; time: number }
   | { type: 'SELECT_CLIP'; clipId: string | null }
   | { type: 'SET_PLAYING'; isPlaying: boolean };
@@ -120,6 +121,13 @@ function timelineReducer(state: TimelineState, action: TimelineAction): Timeline
       );
       break;
     }
+    case 'UPDATE_CLIP':
+      nextTracks = project.tracks.map((t) =>
+        t.locked
+          ? t
+          : { ...t, clips: t.clips.map((c) => (c.id === action.clipId ? { ...c, ...action.patch } : c)) },
+      );
+      break;
     case 'SET_CURRENT_TIME':
       return { ...state, currentTime: Math.max(0, Math.min(action.time, project.duration)) };
     case 'SELECT_CLIP':
@@ -144,6 +152,7 @@ export interface TimelineStoreValue extends TimelineState {
   removeClip: (clipId: string) => void;
   splitClipAtCurrentTime: (clipId: string) => void;
   setClipSpeed: (clipId: string, speed: number) => void;
+  updateClip: (clipId: string, patch: Partial<Clip>) => void;
   setCurrentTime: (time: number) => void;
   selectClip: (clipId: string | null) => void;
   setPlaying: (isPlaying: boolean) => void;
@@ -165,17 +174,11 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
     removeTrack: useCallback((trackId: string) => dispatch({ type: 'REMOVE_TRACK', trackId }), []),
     toggleTrackMute: useCallback((trackId: string) => dispatch({ type: 'TOGGLE_TRACK_MUTE', trackId }), []),
     toggleTrackLock: useCallback((trackId: string) => dispatch({ type: 'TOGGLE_TRACK_LOCK', trackId }), []),
-    addClip: useCallback(
-      (trackId: string, clip: Omit<Clip, 'id'> & { id?: string }) =>
-        dispatch({ type: 'ADD_CLIP', trackId, clip: { ...clip, id: clip.id ?? crypto.randomUUID() } }),
-      [],
-    ),
+    addClip: useCallback((trackId: string, clip: Omit<Clip, 'id'> & { id?: string }) => dispatch({ type: 'ADD_CLIP', trackId, clip: { ...clip, id: clip.id ?? crypto.randomUUID() } }), []),
     removeClip: useCallback((clipId: string) => dispatch({ type: 'REMOVE_CLIP', clipId }), []),
-    splitClipAtCurrentTime: useCallback(
-      (clipId: string) => dispatch({ type: 'SPLIT_CLIP', clipId, splitTime: state.currentTime, newClipId: crypto.randomUUID() }),
-      [state.currentTime],
-    ),
+    splitClipAtCurrentTime: useCallback((clipId: string) => dispatch({ type: 'SPLIT_CLIP', clipId, splitTime: state.currentTime, newClipId: crypto.randomUUID() }), [state.currentTime]),
     setClipSpeed: useCallback((clipId: string, speed: number) => dispatch({ type: 'SET_CLIP_SPEED', clipId, speed }), []),
+    updateClip: useCallback((clipId: string, patch: Partial<Clip>) => dispatch({ type: 'UPDATE_CLIP', clipId, patch }), []),
     setCurrentTime: useCallback((time: number) => dispatch({ type: 'SET_CURRENT_TIME', time }), []),
     selectClip: useCallback((clipId: string | null) => dispatch({ type: 'SELECT_CLIP', clipId }), []),
     setPlaying: useCallback((isPlaying: boolean) => dispatch({ type: 'SET_PLAYING', isPlaying }), []),

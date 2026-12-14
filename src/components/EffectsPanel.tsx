@@ -1,0 +1,165 @@
+import { COLOR_PRESETS } from '../engine/previewRenderer';
+import { useTimelineStore } from '../state/useTimelineStore';
+import type { Clip, KeyframeProperty } from '../types/timeline';
+
+interface EffectsPanelProps {
+  clip: Clip;
+  onClose: () => void;
+}
+
+const DEFAULT_CK = { enabled: false, color: '#00ff00', similarity: 0.28, smoothness: 0.12, spill: 0.1 };
+
+export function EffectsPanel({ clip, onClose }: EffectsPanelProps) {
+  const { currentTime, updateClip } = useTimelineStore();
+  const ck = clip.chromaKey ?? DEFAULT_CK;
+  const color = clip.colorAdjust ?? COLOR_PRESETS.Neutro;
+  const localTime = Math.max(0, Math.min(clip.duration, currentTime - clip.startTime));
+
+  const updateChroma = (patch: Partial<typeof ck>) => {
+    updateClip(clip.id, { chromaKey: { ...ck, ...patch } });
+  };
+
+  const updateColor = (patch: Partial<typeof color>) => {
+    updateClip(clip.id, { colorAdjust: { ...color, ...patch, preset: undefined } });
+  };
+
+  const addKeyframeAtPlayhead = (property: KeyframeProperty, value: number) => {
+    const filtered = clip.keyframes.filter(
+      (k) => !(k.property === property && Math.abs(k.time - localTime) < 0.05),
+    );
+    updateClip(clip.id, { keyframes: [...filtered, { time: localTime, property, value }] });
+  };
+
+  return (
+    <div className="max-h-60 overflow-y-auto border-t border-neutral-800 bg-neutral-900 px-3 py-2.5 text-xs">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="font-semibold text-neutral-200">Efeitos &amp; Cor</span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-neutral-400 active:text-white"
+        >
+          Fechar
+        </button>
+      </div>
+
+      <div className="mb-2.5 flex flex-wrap gap-1.5">
+        {Object.entries(COLOR_PRESETS).map(([name, preset]) => (
+          <button
+            key={name}
+            type="button"
+            onClick={() => updateClip(clip.id, { colorAdjust: { ...preset } })}
+            className={`min-h-[44px] rounded-md px-3 font-medium ${
+              color.preset === name ? 'bg-indigo-600 text-white' : 'bg-neutral-800 text-neutral-300'
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
+      <div className="mb-3 grid grid-cols-3 gap-2">
+        <label className="flex flex-col gap-1 text-neutral-400">
+          Brilho
+          <input
+            type="range"
+            min={-0.5}
+            max={0.5}
+            step={0.02}
+            value={color.brightness}
+            onChange={(e) => updateColor({ brightness: Number(e.target.value) })}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-neutral-400">
+          Contraste
+          <input
+            type="range"
+            min={0.5}
+            max={2}
+            step={0.05}
+            value={color.contrast}
+            onChange={(e) => updateColor({ contrast: Number(e.target.value) })}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-neutral-400">
+          Saturação
+          <input
+            type="range"
+            min={0}
+            max={2}
+            step={0.05}
+            value={color.saturation}
+            onChange={(e) => updateColor({ saturation: Number(e.target.value) })}
+          />
+        </label>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2 border-t border-neutral-800 pt-2">
+        <button
+          type="button"
+          onClick={() => updateChroma({ enabled: !ck.enabled })}
+          className={`min-h-[44px] rounded-md px-3 font-medium ${
+            ck.enabled ? 'bg-emerald-600 text-white' : 'bg-neutral-800 text-neutral-300'
+          }`}
+        >
+          Chroma {ck.enabled ? 'ON' : 'OFF'}
+        </button>
+        <input
+          type="color"
+          value={ck.color}
+          onChange={(e) => updateChroma({ color: e.target.value })}
+          aria-label="Cor Chroma Key"
+          className="h-11 w-11 cursor-pointer rounded bg-transparent"
+        />
+        <label className="flex flex-1 flex-col text-neutral-400">
+          Tolerância
+          <input
+            type="range"
+            min={0.05}
+            max={0.7}
+            step={0.01}
+            value={ck.similarity}
+            onChange={(e) => updateChroma({ similarity: Number(e.target.value) })}
+          />
+        </label>
+        <label className="flex flex-1 flex-col text-neutral-400">
+          Suavização
+          <input
+            type="range"
+            min={0.01}
+            max={0.4}
+            step={0.01}
+            value={ck.smoothness}
+            onChange={(e) => updateChroma({ smoothness: Number(e.target.value) })}
+          />
+        </label>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-neutral-800 pt-2">
+        <button
+          type="button"
+          onClick={() => updateClip(clip.id, { stabilized: !clip.stabilized })}
+          className={`min-h-[44px] rounded-md px-3 font-medium ${
+            clip.stabilized ? 'bg-indigo-600 text-white' : 'bg-neutral-800 text-neutral-300'
+          }`}
+        >
+          Estabilizar {clip.stabilized ? 'ON' : 'OFF'}
+        </button>
+        <button
+          type="button"
+          onClick={() => addKeyframeAtPlayhead('scale', 1.2)}
+          className="min-h-[44px] rounded-md bg-neutral-800 px-3 text-neutral-200 active:bg-neutral-700"
+        >
+          +KF Zoom ({localTime.toFixed(1)}s)
+        </button>
+        <button
+          type="button"
+          onClick={() => addKeyframeAtPlayhead('opacity', 0.5)}
+          className="min-h-[44px] rounded-md bg-neutral-800 px-3 text-neutral-200 active:bg-neutral-700"
+        >
+          +KF Opacidade
+        </button>
+      </div>
+    </div>
+  );
+}
