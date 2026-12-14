@@ -1,0 +1,10 @@
+{
+  "name": "FrameFlow",
+  "short_name": "FrameFlow",
+  "description": "Editor de vídeo mobile-first 100% local",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a"
+}
