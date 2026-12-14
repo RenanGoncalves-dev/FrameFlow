@@ -3,3 +3,7 @@ dist
 dist-ssr
 *.local
 .DS_Store
+
+# Permitir APKs versionados na pasta releases
+!releases/
+!releases/*.apk

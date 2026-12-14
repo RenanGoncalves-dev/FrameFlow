@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 apply plugin: 'com.android.application'
 
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
@@ -7,14 +9,30 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+def getAppVersion() {
+    def packageFile = file('../../package.json')
+    def packageJson = new JsonSlurper().parseText(packageFile.text)
+    return packageJson.version ?: "1.0.0"
+}
+
+def getVersionCodeFromGit() {
+    try {
+        def process = ['git', 'rev-list', '--count', 'HEAD'].execute(null, rootDir)
+        process.waitFor()
+        return Math.max(process.text.trim().toInteger(), 1)
+    } catch (Exception ignored) {
+        return 1
+    }
+}
+
 android {
     namespace = "com.renn99.frameflow"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.renn99.frameflow"
         minSdkVersion Math.max(rootProject.ext.minSdkVersion as int, 24)
-        versionCode 1
-        versionName "1.0"
+        versionCode getVersionCodeFromGit()
+        versionName getAppVersion()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
