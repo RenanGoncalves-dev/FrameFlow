@@ -1,5 +1,7 @@
 export type TrackType = 'video' | 'audio' | 'subtitle';
 
+export type AspectRatio = '9:16' | '16:9' | '1:1';
+
 export type KeyframeProperty = 'x' | 'y' | 'scale' | 'rotation' | 'opacity';
 
 export interface Resolution {
@@ -66,6 +68,7 @@ export interface Project {
   id: string;
   duration: number;
   fps: number;
+  aspectRatio: AspectRatio;
   resolution: Resolution;
   tracks: Track[];
 }

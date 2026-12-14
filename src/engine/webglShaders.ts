@@ -10,12 +10,14 @@ export const COLOR_PRESETS: Record<string, ColorAdjust> = {
 export const VERT_SRC = `
 attribute vec2 a_pos;
 varying vec2 v_uv;
+uniform vec2 u_fit;
 uniform vec2 u_offset;
 uniform float u_scale;
 uniform float u_rotation;
 void main() {
   float c = cos(u_rotation), s = sin(u_rotation);
-  vec2 rotated = vec2(a_pos.x * c - a_pos.y * s, a_pos.x * s + a_pos.y * c);
+  vec2 fitted = a_pos * u_fit;
+  vec2 rotated = vec2(fitted.x * c - fitted.y * s, fitted.x * s + fitted.y * c);
   gl_Position = vec4(rotated * u_scale + u_offset, 0.0, 1.0);
   v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
 }`;

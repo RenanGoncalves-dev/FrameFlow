@@ -44,7 +44,15 @@ export function createPreviewRenderer(canvas: HTMLCanvasElement): PreviewRendere
   if (!gl) {
     const ctx2d = canvas.getContext('2d');
     return {
-      renderFrame: (video) => { if (ctx2d && video.readyState >= 2) ctx2d.drawImage(video, 0, 0, canvas.width, canvas.height); },
+      renderFrame: (video) => {
+        if (!ctx2d || video.readyState < 2) return;
+        ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+        const va = (video.videoWidth || canvas.width) / Math.max(1, video.videoHeight || canvas.height);
+        const ca = canvas.width / Math.max(1, canvas.height);
+        const dw = va > ca ? canvas.width : canvas.height * va;
+        const dh = va > ca ? canvas.width / va : canvas.height;
+        ctx2d.drawImage(video, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+      },
       clear: () => ctx2d?.clearRect(0, 0, canvas.width, canvas.height),
       dispose: () => {},
     };
@@ -101,7 +109,12 @@ export function createPreviewRenderer(canvas: HTMLCanvasElement): PreviewRendere
       const color = clip.colorAdjust ?? COLOR_PRESETS.Neutro;
       const ck = clip.chromaKey;
       const [cr, cg, cb] = hexToRgb(ck?.color ?? '#00ff00');
+      const va = (video.videoWidth || canvas.width) / Math.max(1, video.videoHeight || canvas.height);
+      const ca = canvas.width / Math.max(1, canvas.height);
+      const fitX = va > ca ? 1 : va / ca;
+      const fitY = va > ca ? ca / va : 1;
 
+      gl.uniform2f(u('u_fit'), fitX, fitY);
       gl.uniform2f(u('u_offset'), offX, offY);
       gl.uniform1f(u('u_scale'), scale);
       gl.uniform1f(u('u_rotation'), (tr.rotation * Math.PI) / 180);

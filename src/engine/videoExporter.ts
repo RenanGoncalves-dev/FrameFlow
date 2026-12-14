@@ -1,7 +1,7 @@
 import { createPreviewRenderer } from './previewRenderer';
 import { renderSubtitles } from './subtitleRenderer';
 import type { ExportWorkerResponse } from './exportWorker';
-import type { Clip, Project } from '../types/timeline';
+import type { AspectRatio, Clip, Project } from '../types/timeline';
 
 export type ExportResolution = '720p' | '1080p';
 
@@ -16,9 +16,10 @@ export interface ExportResult {
   filename: string;
 }
 
-const RESOLUTIONS: Record<ExportResolution, { width: number; height: number }> = {
-  '720p': { width: 720, height: 1280 },
-  '1080p': { width: 1080, height: 1920 },
+const RESOLUTIONS: Record<AspectRatio, Record<ExportResolution, { width: number; height: number }>> = {
+  '9:16': { '720p': { width: 720, height: 1280 }, '1080p': { width: 1080, height: 1920 } },
+  '16:9': { '720p': { width: 1280, height: 720 }, '1080p': { width: 1920, height: 1080 } },
+  '1:1': { '720p': { width: 720, height: 720 }, '1080p': { width: 1080, height: 1080 } },
 };
 
 function pickMimeType(): { mimeType: string; ext: string } {
@@ -60,7 +61,7 @@ function findActiveClip(project: Project, type: 'video' | 'audio', time: number)
 
 export async function exportTimeline({ project, resolution, onProgress }: ExportOptions): Promise<ExportResult> {
   if (project.duration <= 0) throw new Error('Timeline vazia');
-  const { width, height } = RESOLUTIONS[resolution];
+  const { width, height } = RESOLUTIONS[project.aspectRatio ?? '9:16'][resolution];
   const { mimeType, ext } = pickMimeType();
 
   const compositeCanvas = document.createElement('canvas');

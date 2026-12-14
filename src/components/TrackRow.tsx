@@ -1,5 +1,6 @@
 import { useRef, type PointerEvent } from 'react';
 import type { Clip, Track } from '../types/timeline';
+import { AudioWaveform } from './AudioWaveform';
 
 interface TrackRowProps {
   track: Track;
@@ -7,6 +8,7 @@ interface TrackRowProps {
   selectedClipId: string | null;
   onSelectClip: (clipId: string) => void;
   onUpdateClip: (clipId: string, patch: Partial<Clip>) => void;
+  onSnapStart: (clipId: string, rawStart: number, duration: number) => number;
   onToggleMute: (trackId: string) => void;
   onToggleLock: (trackId: string) => void;
 }
@@ -29,6 +31,7 @@ export function TrackRow({
   selectedClipId,
   onSelectClip,
   onUpdateClip,
+  onSnapStart,
   onToggleMute,
   onToggleLock,
 }: TrackRowProps) {
@@ -47,7 +50,8 @@ export function TrackRow({
     if (!d || track.locked) return;
     const dxSec = (e.clientX - d.startX) / pxPerSecond;
     if (d.mode === 'move') {
-      onUpdateClip(d.clipId, { startTime: Math.max(0, Number((d.origStart + dxSec).toFixed(2))) });
+      const rawStart = Math.max(0, Number((d.origStart + dxSec).toFixed(2)));
+      onUpdateClip(d.clipId, { startTime: onSnapStart(d.clipId, rawStart, d.origDur) });
     } else {
       onUpdateClip(d.clipId, { duration: Math.max(0.4, Number((d.origDur + dxSec).toFixed(2))) });
     }
@@ -105,7 +109,10 @@ export function TrackRow({
                 TRACK_COLORS[track.type]
               } ${isSelected ? 'ring-2 ring-white' : 'opacity-90'}`}
             >
-              <span className="truncate">
+              {track.type === 'audio' && clip.sourceUrl && (
+                <AudioWaveform clipId={clip.id} sourceUrl={clip.sourceUrl} width={width} />
+              )}
+              <span className="relative z-10 truncate">
                 {clip.subtitleText ?? `${clip.duration.toFixed(1)}s (${clip.speed}x)`}
               </span>
               {track.type === 'subtitle' && !track.locked && (

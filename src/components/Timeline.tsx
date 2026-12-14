@@ -1,5 +1,6 @@
 import { useRef, type PointerEvent } from 'react';
 import { useTimelineStore } from '../state/useTimelineStore';
+import { applyMagneticSnap } from '../utils/timelineSnap';
 import { TrackRow } from './TrackRow';
 
 const PX_PER_SECOND = 40;
@@ -62,18 +63,25 @@ export function Timeline() {
             className="pointer-events-none absolute top-0 bottom-0 z-30 w-0.5 bg-rose-500"
           />
 
-          {project.tracks.map((track) => (
-            <TrackRow
-              key={track.id}
-              track={track}
-              pxPerSecond={PX_PER_SECOND}
-              selectedClipId={selectedClipId}
-              onSelectClip={selectClip}
-              onUpdateClip={updateClip}
-              onToggleMute={toggleTrackMute}
-              onToggleLock={toggleTrackLock}
-            />
-          ))}
+          {project.tracks.map((track) => {
+            const snapMoveStart = (clipId: string, rawStart: number, clipDuration: number) => {
+              const others = project.tracks.flatMap((t) => t.clips.filter((c) => c.id !== clipId));
+              return applyMagneticSnap(rawStart, currentTime, others, 0.2, clipDuration);
+            };
+            return (
+              <TrackRow
+                key={track.id}
+                track={track}
+                pxPerSecond={PX_PER_SECOND}
+                selectedClipId={selectedClipId}
+                onSelectClip={selectClip}
+                onUpdateClip={updateClip}
+                onSnapStart={snapMoveStart}
+                onToggleMute={toggleTrackMute}
+                onToggleLock={toggleTrackLock}
+              />
+            );
+          })}
         </div>
       </div>
     </section>

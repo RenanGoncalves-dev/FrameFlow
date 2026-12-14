@@ -2,7 +2,15 @@ import { useEffect, useMemo, useRef } from 'react';
 import { createPreviewRenderer, type PreviewRenderer } from '../engine/previewRenderer';
 import { renderSubtitles } from '../engine/subtitleRenderer';
 import { useTimelineStore } from '../state/useTimelineStore';
-import type { Clip } from '../types/timeline';
+import type { AspectRatio, Clip } from '../types/timeline';
+
+const PREVIEW_DIMS: Record<AspectRatio, { width: number; height: number; aspectClass: string }> = {
+  '9:16': { width: 540, height: 960, aspectClass: 'aspect-[9/16]' },
+  '16:9': { width: 960, height: 540, aspectClass: 'aspect-video' },
+  '1:1': { width: 720, height: 720, aspectClass: 'aspect-square' },
+};
+
+const RATIOS: AspectRatio[] = ['9:16', '16:9', '1:1'];
 
 function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -12,7 +20,8 @@ function formatTime(seconds: number): string {
 }
 
 export function PlayerPreview() {
-  const { project, currentTime, isPlaying, setCurrentTime, setPlaying } = useTimelineStore();
+  const { project, currentTime, isPlaying, setCurrentTime, setPlaying, setAspectRatio } = useTimelineStore();
+  const dims = PREVIEW_DIMS[project.aspectRatio ?? '9:16'];
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const subtitleCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -125,13 +134,30 @@ export function PlayerPreview() {
   };
 
   return (
-    <section className="flex flex-1 flex-col items-center justify-center gap-2 overflow-hidden bg-neutral-950 p-3">
-      <div className="relative flex aspect-[9/16] h-full max-h-[42dvh] items-center justify-center overflow-hidden rounded-xl border border-neutral-800 bg-black">
-        <canvas ref={canvasRef} width={540} height={960} className="h-full w-full object-contain" />
+    <section className="flex flex-1 flex-col items-center justify-center gap-2 overflow-hidden bg-neutral-950 p-2">
+      <div className="flex items-center gap-1 rounded-lg border border-neutral-800 bg-neutral-900 p-0.5 text-[11px]">
+        {RATIOS.map((ratio) => (
+          <button
+            key={ratio}
+            type="button"
+            onClick={() => setAspectRatio(ratio)}
+            className={`min-h-[32px] rounded-md px-2.5 font-semibold ${
+              (project.aspectRatio ?? '9:16') === ratio
+                ? 'bg-indigo-600 text-white'
+                : 'text-neutral-400 active:text-white'
+            }`}
+          >
+            {ratio}
+          </button>
+        ))}
+      </div>
+
+      <div className={`relative flex ${dims.aspectClass} h-full max-h-[38dvh] items-center justify-center overflow-hidden rounded-xl border border-neutral-800 bg-black`}>
+        <canvas ref={canvasRef} width={dims.width} height={dims.height} className="h-full w-full object-contain" />
         <canvas
           ref={subtitleCanvasRef}
-          width={540}
-          height={960}
+          width={dims.width}
+          height={dims.height}
           className="pointer-events-none absolute inset-0 h-full w-full object-contain"
         />
         {activeVideo ? (
