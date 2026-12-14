@@ -1,4 +1,7 @@
-import type { Clip, ColorAdjust, Keyframe, KeyframeProperty } from '../types/timeline';
+import type { Clip, Keyframe, KeyframeProperty } from '../types/timeline';
+import { COLOR_PRESETS, FRAG_SRC, VERT_SRC, compileShader, hexToRgb } from './webglShaders';
+
+export { COLOR_PRESETS };
 
 export interface TransformState {
   x: number;
@@ -7,13 +10,6 @@ export interface TransformState {
   rotation: number;
   opacity: number;
 }
-
-export const COLOR_PRESETS: Record<string, ColorAdjust> = {
-  Neutro: { brightness: 0, contrast: 1, saturation: 1, temperature: 0, preset: 'Neutro' },
-  Cinema: { brightness: -0.04, contrast: 1.2, saturation: 0.85, temperature: -0.08, preset: 'Cinema' },
-  Quente: { brightness: 0.03, contrast: 1.08, saturation: 1.15, temperature: 0.16, preset: 'Quente' },
-  'P&B': { brightness: 0, contrast: 1.25, saturation: 0, temperature: 0, preset: 'P&B' },
-};
 
 const DEFAULT_TRANSFORM: TransformState = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 };
 
@@ -37,64 +33,6 @@ export function interpolateKeyframes(keyframes: Keyframe[], localTime: number): 
   return result;
 }
 
-function hexToRgb(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '');
-  const n = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean, 16);
-  if (Number.isNaN(n)) return [0, 1, 0];
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
-
-const VERT_SRC = `
-attribute vec2 a_pos;
-varying vec2 v_uv;
-uniform vec2 u_offset;
-uniform float u_scale;
-uniform float u_rotation;
-void main() {
-  float c = cos(u_rotation), s = sin(u_rotation);
-  vec2 rotated = vec2(a_pos.x * c - a_pos.y * s, a_pos.x * s + a_pos.y * c);
-  gl_Position = vec4(rotated * u_scale + u_offset, 0.0, 1.0);
-  v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
-}`;
-
-const FRAG_SRC = `
-precision mediump float;
-varying vec2 v_uv;
-uniform sampler2D u_tex;
-uniform float u_opacity;
-uniform float u_brightness;
-uniform float u_contrast;
-uniform float u_saturation;
-uniform float u_temperature;
-uniform float u_chromaEnabled;
-uniform vec3 u_chromaColor;
-uniform float u_similarity;
-uniform float u_smoothness;
-void main() {
-  if (v_uv.x < 0.0 || v_uv.x > 1.0 || v_uv.y < 0.0 || v_uv.y > 1.0) discard;
-  vec4 tex = texture2D(u_tex, v_uv);
-  vec3 col = tex.rgb;
-  if (u_chromaEnabled > 0.5) {
-    float dist = distance(col, u_chromaColor);
-    float alpha = smoothstep(u_similarity, u_similarity + max(0.01, u_smoothness), dist);
-    tex.a *= alpha;
-  }
-  col = (col - 0.5) * u_contrast + 0.5 + u_brightness;
-  float luma = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(vec3(luma), col, u_saturation);
-  col.r += u_temperature * 0.25;
-  col.b -= u_temperature * 0.25;
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), tex.a * u_opacity);
-}`;
-
-function compileShader(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
-  const s = gl.createShader(type);
-  if (!s) return null;
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
-}
-
 export interface PreviewRenderer {
   renderFrame: (video: HTMLVideoElement, clip: Clip, localTime: number) => void;
   clear: () => void;
@@ -106,9 +44,7 @@ export function createPreviewRenderer(canvas: HTMLCanvasElement): PreviewRendere
   if (!gl) {
     const ctx2d = canvas.getContext('2d');
     return {
-      renderFrame: (video) => {
-        if (ctx2d && video.readyState >= 2) ctx2d.drawImage(video, 0, 0, canvas.width, canvas.height);
-      },
+      renderFrame: (video) => { if (ctx2d && video.readyState >= 2) ctx2d.drawImage(video, 0, 0, canvas.width, canvas.height); },
       clear: () => ctx2d?.clearRect(0, 0, canvas.width, canvas.height),
       dispose: () => {},
     };
@@ -141,11 +77,7 @@ export function createPreviewRenderer(canvas: HTMLCanvasElement): PreviewRendere
   let stabX = 0, stabY = 0;
 
   return {
-    clear: () => {
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(0, 0, 0, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-    },
+    clear: () => { gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); },
     renderFrame: (video, clip, localTime) => {
       if (video.readyState < 2) return;
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -153,20 +85,15 @@ export function createPreviewRenderer(canvas: HTMLCanvasElement): PreviewRendere
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
 
       const tr = interpolateKeyframes(clip.keyframes, localTime);
-      let scale = tr.scale;
-      let offX = tr.x;
-      let offY = tr.y;
+      let { scale, x: offX, y: offY } = tr;
       if (clip.stabilized) {
         scale *= 1.12;
-        const targetX = Math.sin(localTime * 3.1) * 0.015;
-        const targetY = Math.cos(localTime * 2.7) * 0.015;
-        stabX += (targetX - stabX) * 0.15;
-        stabY += (targetY - stabY) * 0.15;
+        stabX += (Math.sin(localTime * 3.1) * 0.015 - stabX) * 0.15;
+        stabY += (Math.cos(localTime * 2.7) * 0.015 - stabY) * 0.15;
         offX -= stabX;
         offY -= stabY;
       }

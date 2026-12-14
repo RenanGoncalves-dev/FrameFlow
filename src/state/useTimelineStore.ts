@@ -1,11 +1,4 @@
-import {
-  createContext,
-  createElement,
-  useCallback,
-  useContext,
-  useReducer,
-  type ReactNode,
-} from 'react';
+import { createContext, createElement, useCallback, useContext, useEffect, useReducer, useRef, type ReactNode } from 'react';
 import type { Clip, Project, Track, TrackType } from '../types/timeline';
 
 export interface TimelineState {
@@ -167,6 +160,10 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
     selectedClipId: null,
     isPlaying: false,
   });
+
+  const tracksRef = useRef(state.project.tracks);
+  tracksRef.current = state.project.tracks;
+  useEffect(() => () => revokeUnusedBlobUrls(tracksRef.current, []), []);
 
   const value: TimelineStoreValue = {
     ...state,
