@@ -107,7 +107,9 @@ export async function searchAndDownloadAudio(
       throw new Error('Tempo esgotado ao aguardar o backend local.');
     }
     if (err instanceof TypeError) {
-      throw new Error(`Recurso nativo disponível no app Android ou via backend local em ${base}.`);
+      throw new Error(
+        `Backend Python local não detectado em ${base}. Inicie o servidor local na porta 5000 (ou use o app Android).`,
+      );
     }
     throw err;
   } finally {
