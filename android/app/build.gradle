@@ -31,6 +31,7 @@ android {
     defaultConfig {
         applicationId "com.renn99.frameflow"
         minSdkVersion Math.max(rootProject.ext.minSdkVersion as int, 24)
+        ndk { abiFilters "arm64-v8a" }
         versionCode getVersionCodeFromGit()
         versionName getAppVersion()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
