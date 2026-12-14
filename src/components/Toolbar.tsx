@@ -3,6 +3,7 @@ import { useTimelineStore } from '../state/useTimelineStore';
 import { AudioLibraryModal } from './AudioLibraryModal';
 import { EffectsPanel } from './EffectsPanel';
 import { SubtitleEditor } from './SubtitleEditor';
+import { YtAudioModal } from './YtAudioModal';
 
 const SPEED_PRESETS = [0.5, 1, 1.5, 2] as const;
 
@@ -17,7 +18,7 @@ export function Toolbar() {
   } = useTimelineStore();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [activePanel, setActivePanel] = useState<'effects' | 'subtitles' | 'audio' | null>(null);
+  const [activePanel, setActivePanel] = useState<'effects' | 'subtitles' | 'audio' | 'yt' | null>(null);
 
   const selectedClip = project.tracks
     .flatMap((t) => t.clips)
@@ -74,6 +75,9 @@ export function Toolbar() {
       )}
       {activePanel === 'audio' && (
         <AudioLibraryModal onClose={() => setActivePanel(null)} />
+      )}
+      {activePanel === 'yt' && (
+        <YtAudioModal onClose={() => setActivePanel(null)} />
       )}
       <footer className="flex shrink-0 items-center justify-between gap-1.5 overflow-x-auto border-t border-neutral-800 bg-neutral-950 px-2 py-2">
       <input
@@ -139,6 +143,16 @@ export function Toolbar() {
         }`}
       >
         Música
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setActivePanel((prev) => (prev === 'yt' ? null : 'yt'))}
+        className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2.5 text-xs font-medium ${
+          activePanel === 'yt' ? 'bg-emerald-600 text-white' : 'bg-neutral-800 text-neutral-100'
+        }`}
+      >
+        YT Áudio
       </button>
 
       <button
