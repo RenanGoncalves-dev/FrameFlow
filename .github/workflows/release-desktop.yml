@@ -1,4 +1,4 @@
-name: Release Desktop (Linux & Windows)
+name: Build Desktop (Windows & Linux)
 
 on:
   push:
@@ -9,51 +9,47 @@ permissions:
   contents: write
 
 jobs:
-  publish-tauri:
+  build-desktop:
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: ubuntu-22.04
-            args: --bundles appimage
+            target: appimage
           - platform: windows-latest
-            args: --bundles nsis
+            target: nsis
 
     runs-on: ${{ matrix.platform }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
+          cache: 'npm'
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install Linux dependencies
+      - name: Install Linux system dependencies
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev libgtk-3-dev libayatana-appindicator3-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
 
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Install Tauri CLI
-        run: npm install --no-save @tauri-apps/cli@^2
-
-      - name: Build and upload Tauri release
+      - name: Build Tauri App
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'FrameFlow ${{ github.ref_name }}'
-          releaseBody: 'Builds nativos Desktop para Linux (.AppImage) e Windows (.exe).'
+          releaseBody: 'Builds automáticos para Linux (.AppImage) e Windows (.exe).'
           releaseDraft: false
           prerelease: false
-          args: ${{ matrix.args }}
+          args: --bundles ${{ matrix.target }}
