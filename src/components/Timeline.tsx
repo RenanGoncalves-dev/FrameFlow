@@ -11,6 +11,7 @@ export function Timeline() {
     currentTime,
     selectedClipId,
     selectClip,
+    updateClip,
     setCurrentTime,
     setPlaying,
     toggleTrackMute,
@@ -68,6 +69,7 @@ export function Timeline() {
               pxPerSecond={PX_PER_SECOND}
               selectedClipId={selectedClipId}
               onSelectClip={selectClip}
+              onUpdateClip={updateClip}
               onToggleMute={toggleTrackMute}
               onToggleLock={toggleTrackLock}
             />

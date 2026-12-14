@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { createPreviewRenderer, type PreviewRenderer } from '../engine/previewRenderer';
+import { renderSubtitles } from '../engine/subtitleRenderer';
 import { useTimelineStore } from '../state/useTimelineStore';
 import type { Clip } from '../types/timeline';
 
@@ -14,6 +15,7 @@ export function PlayerPreview() {
   const { project, currentTime, isPlaying, setCurrentTime, setPlaying } = useTimelineStore();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const subtitleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PreviewRenderer | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
@@ -28,6 +30,24 @@ export function PlayerPreview() {
     }
     return null;
   }, [project.tracks, currentTime]);
+
+  const activeSubtitles = useMemo(() => {
+    const subs: Clip[] = [];
+    for (const track of project.tracks) {
+      if (track.type !== 'subtitle' || track.muted) continue;
+      for (const clip of track.clips) {
+        if (currentTime >= clip.startTime && currentTime < clip.startTime + clip.duration) {
+          subs.push(clip);
+        }
+      }
+    }
+    return subs;
+  }, [project.tracks, currentTime]);
+
+  useEffect(() => {
+    const subCanvas = subtitleCanvasRef.current;
+    if (subCanvas) renderSubtitles(subCanvas, activeSubtitles);
+  }, [activeSubtitles]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -108,6 +128,12 @@ export function PlayerPreview() {
     <section className="flex flex-1 flex-col items-center justify-center gap-2 overflow-hidden bg-neutral-950 p-3">
       <div className="relative flex aspect-[9/16] h-full max-h-[42dvh] items-center justify-center overflow-hidden rounded-xl border border-neutral-800 bg-black">
         <canvas ref={canvasRef} width={540} height={960} className="h-full w-full object-contain" />
+        <canvas
+          ref={subtitleCanvasRef}
+          width={540}
+          height={960}
+          className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+        />
         {activeVideo ? (
           <video
             ref={videoRef}

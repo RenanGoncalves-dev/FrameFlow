@@ -1,10 +1,12 @@
-import type { Track } from '../types/timeline';
+import { useRef, type PointerEvent } from 'react';
+import type { Clip, Track } from '../types/timeline';
 
 interface TrackRowProps {
   track: Track;
   pxPerSecond: number;
   selectedClipId: string | null;
   onSelectClip: (clipId: string) => void;
+  onUpdateClip: (clipId: string, patch: Partial<Clip>) => void;
   onToggleMute: (trackId: string) => void;
   onToggleLock: (trackId: string) => void;
 }
@@ -26,15 +28,39 @@ export function TrackRow({
   pxPerSecond,
   selectedClipId,
   onSelectClip,
+  onUpdateClip,
   onToggleMute,
   onToggleLock,
 }: TrackRowProps) {
+  const dragRef = useRef<{ clipId: string; mode: 'move' | 'resize'; startX: number; origStart: number; origDur: number } | null>(null);
+
+  const startDrag = (e: PointerEvent<HTMLElement>, clip: Clip, mode: 'move' | 'resize') => {
+    e.stopPropagation();
+    onSelectClip(clip.id);
+    if (track.locked) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { clipId: clip.id, mode, startX: e.clientX, origStart: clip.startTime, origDur: clip.duration };
+  };
+
+  const onMoveDrag = (e: PointerEvent<HTMLElement>) => {
+    const d = dragRef.current;
+    if (!d || track.locked) return;
+    const dxSec = (e.clientX - d.startX) / pxPerSecond;
+    if (d.mode === 'move') {
+      onUpdateClip(d.clipId, { startTime: Math.max(0, Number((d.origStart + dxSec).toFixed(2))) });
+    } else {
+      onUpdateClip(d.clipId, { duration: Math.max(0.4, Number((d.origDur + dxSec).toFixed(2))) });
+    }
+  };
+
+  const endDrag = () => {
+    dragRef.current = null;
+  };
+
   return (
     <div className="flex h-14 items-center border-b border-neutral-800">
       <div className="sticky left-0 z-10 flex h-full w-24 shrink-0 items-center justify-between border-r border-neutral-800 bg-neutral-900 px-1.5">
-        <span className="text-[11px] font-semibold text-neutral-300">
-          {TRACK_LABELS[track.type]}
-        </span>
+        <span className="text-[11px] font-semibold text-neutral-300">{TRACK_LABELS[track.type]}</span>
         <div className="flex items-center gap-0.5">
           <button
             type="button"
@@ -63,22 +89,34 @@ export function TrackRow({
         {track.clips.map((clip) => {
           const isSelected = clip.id === selectedClipId;
           const left = clip.startTime * pxPerSecond;
-          const width = Math.max(24, clip.duration * pxPerSecond);
+          const width = Math.max(32, clip.duration * pxPerSecond);
 
           return (
-            <button
+            <div
               key={clip.id}
-              type="button"
-              onClick={() => onSelectClip(clip.id)}
+              role="button"
+              tabIndex={0}
+              onPointerDown={(e) => startDrag(e, clip, 'move')}
+              onPointerMove={onMoveDrag}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
               style={{ left: `${left}px`, width: `${width}px` }}
-              className={`absolute top-1.5 bottom-1.5 flex min-h-[44px] items-center overflow-hidden rounded-md border px-2 text-left text-[11px] font-medium text-white ${
+              className={`absolute top-1.5 bottom-1.5 flex min-h-[44px] touch-none select-none items-center overflow-hidden rounded-md border pl-2 pr-3 text-left text-[11px] font-medium text-white ${
                 TRACK_COLORS[track.type]
               } ${isSelected ? 'ring-2 ring-white' : 'opacity-90'}`}
             >
               <span className="truncate">
                 {clip.subtitleText ?? `${clip.duration.toFixed(1)}s (${clip.speed}x)`}
               </span>
-            </button>
+              {track.type === 'subtitle' && !track.locked && (
+                <span
+                  onPointerDown={(e) => startDrag(e, clip, 'resize')}
+                  onPointerMove={onMoveDrag}
+                  onPointerUp={endDrag}
+                  className="absolute top-0 right-0 bottom-0 w-3 cursor-ew-resize bg-white/25"
+                />
+              )}
+            </div>
           );
         })}
       </div>

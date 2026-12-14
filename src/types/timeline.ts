@@ -31,9 +31,11 @@ export interface ColorAdjust {
 
 export interface Subtitle {
   text: string;
+  fontFamily?: string;
   fontSize?: number;
   color?: string;
   backgroundColor?: string;
+  backgroundOpacity?: number;
   positionY?: number;
 }
 
