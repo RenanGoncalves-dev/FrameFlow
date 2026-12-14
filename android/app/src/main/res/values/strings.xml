@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FrameFlow</string>
+    <string name="title_activity_main">FrameFlow</string>
+    <string name="package_name">com.renn99.frameflow</string>
+    <string name="custom_url_scheme">com.renn99.frameflow</string>
+</resources>
