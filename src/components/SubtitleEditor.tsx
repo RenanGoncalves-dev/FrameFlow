@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { sanitizeSubtitleText } from '../engine/subtitleRenderer';
 import { useTimelineStore } from '../state/useTimelineStore';
 import type { Clip, Subtitle } from '../types/timeline';
+import { AutoSubtitlePanel } from './AutoSubtitlePanel';
 
 interface SubtitleEditorProps {
   selectedClip: Clip | undefined;
@@ -67,6 +68,8 @@ export function SubtitleEditor({ selectedClip, onClose }: SubtitleEditorProps) {
           Fechar
         </button>
       </div>
+
+      <AutoSubtitlePanel selectedClip={selectedClip} />
 
       <div className="mb-2.5 flex gap-2">
         <input

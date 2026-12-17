@@ -6,6 +6,7 @@ import {
   type MusicTrack,
 } from '../data/musicLibrary';
 import { useTimelineStore } from '../state/useTimelineStore';
+import { LocalAudioPicker } from './LocalAudioPicker';
 import { VideoAudioExtractorTab } from './VideoAudioExtractorTab';
 import { VoiceRecordButton } from './VoiceRecordButton';
 
@@ -126,6 +127,14 @@ export function AudioLibraryModal({ onClose }: AudioLibraryModalProps) {
 
         {tab === 'library' ? (
           <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+            <LocalAudioPicker
+              busy={busy}
+              onError={setError}
+              onPicked={(url, dur) => {
+                if (insertAudioClip(url, dur)) { stopPreview(); onClose(); }
+                else URL.revokeObjectURL(url);
+              }}
+            />
             {MUSIC_LIBRARY.map((track) => (
               <div key={track.id} className="flex items-center justify-between gap-2 rounded-lg border border-neutral-800 bg-neutral-950 p-2">
                 <div className="min-w-0 flex-1">
