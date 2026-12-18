@@ -2,6 +2,13 @@ export type TrackType = 'video' | 'audio' | 'subtitle';
 
 export type AspectRatio = '9:16' | '16:9' | '1:1';
 
+export type TransitionType = 'none' | 'fade' | 'crossfade' | 'slide-left' | 'slide-right';
+
+export interface ClipTransition {
+  type: TransitionType;
+  duration: number;
+}
+
 export type KeyframeProperty = 'x' | 'y' | 'scale' | 'rotation' | 'opacity';
 
 export interface Resolution {
@@ -52,6 +59,7 @@ export interface Clip {
   chromaKey?: ChromaKeyConfig;
   colorAdjust?: ColorAdjust;
   stabilized?: boolean;
+  transitionIn?: ClipTransition;
   subtitleText?: string;
   subtitle?: Subtitle;
 }

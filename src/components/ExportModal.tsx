@@ -42,14 +42,14 @@ export function ExportModal({ onClose }: ExportModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-      <div className="w-full max-w-sm rounded-xl border border-neutral-800 bg-neutral-900 p-4 text-xs text-neutral-100">
+      <div className="w-full max-w-sm rounded-lg border border-white/[0.08] bg-[#16161a] p-4 text-xs text-neutral-100">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold">Exportar Vídeo</h2>
           <button
             type="button"
             disabled={isExporting}
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] rounded text-neutral-400 disabled:opacity-40"
+            className="h-8 rounded border border-white/[0.08] bg-[#1f1f24] px-2.5 text-[11px] text-neutral-300 disabled:opacity-40"
           >
             Fechar
           </button>
@@ -62,8 +62,10 @@ export function ExportModal({ onClose }: ExportModalProps) {
               type="button"
               disabled={isExporting}
               onClick={() => setResolution(res)}
-              className={`min-h-[44px] flex-1 rounded-lg font-semibold disabled:opacity-50 ${
-                resolution === res ? 'bg-indigo-600 text-white' : 'bg-neutral-800 text-neutral-300'
+              className={`min-h-[40px] flex-1 rounded border font-semibold disabled:opacity-50 ${
+                resolution === res
+                  ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+                  : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
               }`}
             >
               {res}
@@ -77,10 +79,10 @@ export function ExportModal({ onClose }: ExportModalProps) {
               <span>Renderizando localmente...</span>
               <span className="font-mono">{progress}%</span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-neutral-800">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1f1f24]">
               <div
                 style={{ width: `${progress}%` }}
-                className="h-full bg-indigo-500 transition-all"
+                className="h-full bg-[#3b82f6] transition-all"
               />
             </div>
           </div>
@@ -92,7 +94,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
           type="button"
           disabled={isExporting || project.duration <= 0}
           onClick={() => void handleExport()}
-          className="min-h-[44px] w-full rounded-lg bg-indigo-600 font-semibold text-white disabled:opacity-40 active:bg-indigo-500"
+          className="min-h-[42px] w-full rounded bg-[#3b82f6] font-semibold text-white disabled:opacity-40 active:bg-[#2563eb]"
         >
           {isExporting ? `Exportando (${progress}%)...` : 'Iniciar Exportação'}
         </button>

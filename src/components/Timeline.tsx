@@ -5,7 +5,11 @@ import { TrackRow } from './TrackRow';
 
 const PX_PER_SECOND = 40;
 
-export function Timeline() {
+interface TimelineProps {
+  onOpenTransition?: () => void;
+}
+
+export function Timeline({ onOpenTransition }: TimelineProps) {
   const {
     project,
     currentTime,
@@ -56,22 +60,22 @@ export function Timeline() {
   const playheadLeft = headerWidth + currentTime * PX_PER_SECOND;
 
   return (
-    <section className="flex h-32 shrink-0 flex-col border-t border-neutral-800 bg-neutral-900 sm:h-44 md:h-52">
+    <section className="flex h-32 shrink-0 flex-col border-t border-white/[0.08] bg-[#16161a] sm:h-44 md:h-52">
       <div ref={scrollRef} className="relative flex-1 touch-pan-x touch-pan-y overflow-x-auto overflow-y-auto">
         <div style={{ width: `${headerWidth + totalWidth}px` }} className="relative min-h-full">
           <div
             onPointerDown={seekFromPointer}
-            className="sticky top-0 z-20 flex h-8 touch-none cursor-pointer items-center border-b border-neutral-800 bg-neutral-900/95"
+            className="sticky top-0 z-20 flex h-7 touch-none cursor-pointer items-center border-b border-white/[0.08] bg-[#16161a]"
           >
-            <div className="sticky left-0 z-30 flex h-full w-20 shrink-0 items-center border-r border-neutral-800 bg-neutral-900 px-2 text-[11px] font-semibold text-neutral-400 sm:w-24">
-              Timeline
+            <div className="sticky left-0 z-30 flex h-full w-20 shrink-0 items-center border-r border-white/[0.08] bg-[#16161a] px-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-400 sm:w-24">
+              Tracks
             </div>
             <div className="relative h-full flex-1">
               {Array.from({ length: Math.ceil(totalWidth / PX_PER_SECOND) + 1 }).map((_, sec) => (
                 <span
                   key={sec}
                   style={{ left: `${sec * PX_PER_SECOND}px` }}
-                  className="absolute bottom-1 border-l border-neutral-700 pl-1 font-mono text-[10px] text-neutral-500"
+                  className="absolute bottom-1 border-l border-white/[0.08] pl-1 font-mono text-[10px] text-neutral-500"
                 >
                   {sec}s
                 </span>
@@ -82,7 +86,7 @@ export function Timeline() {
           <div
             ref={playheadRef}
             style={{ left: `${playheadLeft}px` }}
-            className="pointer-events-none absolute top-0 bottom-0 z-30 w-0.5 bg-rose-500"
+            className="pointer-events-none absolute top-0 bottom-0 z-30 w-0.5 bg-[#3b82f6]"
           />
 
           {project.tracks.map((track) => {
@@ -101,6 +105,7 @@ export function Timeline() {
                 onSnapStart={snapMoveStart}
                 onToggleMute={toggleTrackMute}
                 onToggleLock={toggleTrackLock}
+                onOpenTransition={onOpenTransition}
               />
             );
           })}

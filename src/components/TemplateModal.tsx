@@ -86,13 +86,13 @@ export function TemplateModal({ onClose }: TemplateModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-      <div className="w-full max-w-sm rounded-xl border border-neutral-800 bg-neutral-900 p-4 text-xs text-neutral-100">
+      <div className="w-full max-w-sm rounded-lg border border-white/[0.08] bg-[#16161a] p-4 text-xs text-neutral-100">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold">Templates (.json)</h2>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] rounded text-neutral-400 active:text-white"
+            className="h-8 rounded border border-white/[0.08] bg-[#1f1f24] px-2.5 text-[11px] text-neutral-300 active:text-white"
           >
             Fechar
           </button>

@@ -1,14 +1,19 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ensureMediaPermission } from '../engine/androidPermissions';
 import { useTimelineStore } from '../state/useTimelineStore';
 import { AudioLibraryModal } from './AudioLibraryModal';
 import { EffectsPanel } from './EffectsPanel';
 import { SubtitleEditor } from './SubtitleEditor';
+import { TransitionPanel } from './TransitionPanel';
 import { YtAudioModal } from './YtAudioModal';
 
 const SPEED_PRESETS = [0.5, 1, 1.5, 2] as const;
 
-export function Toolbar() {
+interface ToolbarProps {
+  openTransitionSignal?: number;
+}
+
+export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
   const {
     project,
     selectedClipId,
@@ -19,8 +24,14 @@ export function Toolbar() {
   } = useTimelineStore();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [activePanel, setActivePanel] = useState<'effects' | 'subtitles' | 'audio' | 'yt' | null>(null);
+  const [activePanel, setActivePanel] = useState<'effects' | 'subtitles' | 'transitions' | 'audio' | 'yt' | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (openTransitionSignal > 0) {
+      setActivePanel('transitions');
+    }
+  }, [openTransitionSignal]);
 
   const selectedClip = project.tracks
     .flatMap((t) => t.clips)
@@ -105,13 +116,16 @@ export function Toolbar() {
       {activePanel === 'subtitles' && (
         <SubtitleEditor selectedClip={selectedClip} onClose={() => setActivePanel(null)} />
       )}
+      {activePanel === 'transitions' && (
+        <TransitionPanel clip={selectedClip} onClose={() => setActivePanel(null)} />
+      )}
       {activePanel === 'audio' && (
         <AudioLibraryModal onClose={() => setActivePanel(null)} />
       )}
       {activePanel === 'yt' && (
         <YtAudioModal onClose={() => setActivePanel(null)} />
       )}
-      <footer className="no-scrollbar flex shrink-0 snap-x items-center gap-1.5 overflow-x-auto border-t border-neutral-800 bg-neutral-950 px-2.5 py-2 md:justify-center md:gap-2">
+      <footer className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto border-t border-white/[0.08] bg-[#16161a] px-2 py-1.5 md:justify-center md:gap-1.5">
         <input
           ref={fileInputRef}
           type="file"
@@ -123,77 +137,106 @@ export function Toolbar() {
         <button
           type="button"
           onClick={() => void handleOpenVideoPicker()}
-          className="flex min-h-[44px] shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-lg bg-indigo-600 px-3.5 text-xs font-semibold text-white active:bg-indigo-500"
+          className="flex h-11 min-w-[54px] shrink-0 flex-col items-center justify-center rounded border border-[#3b82f6]/40 bg-[#3b82f6] px-2.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#2563eb] active:bg-[#1d4ed8]"
         >
-          Importar
+          <span className="text-xs leading-none">+</span>
+          <span className="mt-0.5 whitespace-nowrap">Mídia</span>
         </button>
 
         <button
           type="button"
           disabled={!selectedClip}
           onClick={() => selectedClip && splitClipAtCurrentTime(selectedClip.id)}
-          className="flex min-h-[44px] shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-lg bg-neutral-800 px-3.5 text-xs font-medium text-neutral-100 disabled:opacity-40 active:bg-neutral-700"
+          className="flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-2 text-[10px] font-medium text-neutral-200 disabled:opacity-35 active:bg-[#2a2a31]"
         >
-          Dividir
+          <span className="text-xs leading-none">✂</span>
+          <span className="mt-0.5 whitespace-nowrap">Corte</span>
         </button>
 
         <button
           type="button"
           disabled={!selectedClip}
           onClick={handleCycleSpeed}
-          className="flex min-h-[44px] shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-lg bg-neutral-800 px-3.5 text-xs font-medium text-neutral-100 disabled:opacity-40 active:bg-neutral-700"
+          className="flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-2 text-[10px] font-medium text-neutral-200 disabled:opacity-35 active:bg-[#2a2a31]"
         >
-          {selectedClip ? `${selectedClip.speed}x` : 'Velocidade'}
+          <span className="font-mono text-[11px] leading-none">{selectedClip ? `${selectedClip.speed}x` : '1x'}</span>
+          <span className="mt-0.5 whitespace-nowrap">Vel.</span>
         </button>
 
         <button
           type="button"
           disabled={!selectedClip}
           onClick={() => setActivePanel((prev) => (prev === 'effects' ? null : 'effects'))}
-          className={`flex min-h-[44px] shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-lg px-3 text-xs font-medium disabled:opacity-40 ${
-            activePanel === 'effects' && selectedClip ? 'bg-indigo-600 text-white' : 'bg-neutral-800 text-neutral-100'
+          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium disabled:opacity-35 ${
+            activePanel === 'effects' && selectedClip
+              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
           }`}
         >
-          Visual
+          <span className="text-xs leading-none">◐</span>
+          <span className="mt-0.5 whitespace-nowrap">Visual</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel((prev) => (prev === 'subtitles' ? null : 'subtitles'))}
-          className={`flex min-h-[44px] shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-lg px-3 text-xs font-medium ${
-            activePanel === 'subtitles' ? 'bg-amber-600 text-white' : 'bg-neutral-800 text-neutral-100'
+          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
+            activePanel === 'subtitles'
+              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
           }`}
         >
-          Legendas
+          <span className="text-xs font-bold leading-none">T</span>
+          <span className="mt-0.5 whitespace-nowrap">Texto</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePanel((prev) => (prev === 'transitions' ? null : 'transitions'))}
+          className={`flex h-11 min-w-[56px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
+            activePanel === 'transitions'
+              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
+          }`}
+        >
+          <span className="text-xs leading-none">⇄</span>
+          <span className="mt-0.5 whitespace-nowrap">Transições</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel((prev) => (prev === 'audio' ? null : 'audio'))}
-          className={`flex min-h-[44px] shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-lg px-3 text-xs font-medium ${
-            activePanel === 'audio' ? 'bg-emerald-600 text-white' : 'bg-neutral-800 text-neutral-100'
+          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
+            activePanel === 'audio'
+              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
           }`}
         >
-          Música
+          <span className="text-xs leading-none">♪</span>
+          <span className="mt-0.5 whitespace-nowrap">Áudio</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel((prev) => (prev === 'yt' ? null : 'yt'))}
-          className={`flex min-h-[44px] shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-lg px-3 text-xs font-medium ${
-            activePanel === 'yt' ? 'bg-emerald-600 text-white' : 'bg-neutral-800 text-neutral-100'
+          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
+            activePanel === 'yt'
+              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
           }`}
         >
-          YT Áudio
+          <span className="text-[10px] font-bold leading-none">YT</span>
+          <span className="mt-0.5 whitespace-nowrap">Extrair</span>
         </button>
 
         <button
           type="button"
           disabled={!selectedClip}
           onClick={() => selectedClip && removeClip(selectedClip.id)}
-          className="flex min-h-[44px] shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-lg bg-rose-900/60 px-3.5 text-xs font-medium text-rose-200 disabled:opacity-40 active:bg-rose-800"
+          className="flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border border-rose-500/30 bg-rose-950/40 px-2 text-[10px] font-medium text-rose-300 disabled:opacity-35 active:bg-rose-900/60"
         >
-          Excluir
+          <span className="text-xs leading-none">✕</span>
+          <span className="mt-0.5 whitespace-nowrap">Excluir</span>
         </button>
       </footer>
     </>

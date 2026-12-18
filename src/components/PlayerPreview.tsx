@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { createPreviewRenderer, type PreviewRenderer } from '../engine/previewRenderer';
 import { renderSubtitles } from '../engine/subtitleRenderer';
+import { evaluateTransition } from '../engine/transitions';
 import { useTimelineStore } from '../state/useTimelineStore';
 import type { AspectRatio, Clip, Track } from '../types/timeline';
 
@@ -78,6 +79,9 @@ export function PlayerPreview() {
 
   const dims = PREVIEW_DIMS[project.aspectRatio ?? '9:16'];
   const videoRef = useRef<VideoWithRVFC | null>(null);
+  const prevVideoRef = useRef<HTMLVideoElement | null>(null);
+  const incomingLayerRef = useRef<HTMLDivElement | null>(null);
+  const outgoingLayerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const subtitleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PreviewRenderer | null>(null);
@@ -120,6 +124,67 @@ export function PlayerPreview() {
     };
   }, []);
 
+  const applyTransitionVisuals = useCallback(
+    (time: number, activeClip: Clip | undefined) => {
+      const inEl = incomingLayerRef.current;
+      const outEl = outgoingLayerRef.current;
+      const prevVideo = prevVideoRef.current;
+      if (!inEl) return;
+
+      const trans = activeClip ? evaluateTransition(project.tracks, activeClip, time) : null;
+      if (!trans) {
+        inEl.style.opacity = '1';
+        inEl.style.transform = 'translateX(0%)';
+        if (outEl) {
+          outEl.style.opacity = '0';
+          outEl.style.transform = 'translateX(0%)';
+        }
+        return;
+      }
+
+      const p = trans.progress;
+      if (trans.type === 'fade') {
+        inEl.style.opacity = String(p);
+        inEl.style.transform = 'translateX(0%)';
+        if (outEl) outEl.style.opacity = '0';
+      } else if (trans.type === 'crossfade') {
+        inEl.style.opacity = String(p);
+        inEl.style.transform = 'translateX(0%)';
+        if (outEl) {
+          outEl.style.opacity = trans.outgoingClip ? String(1 - p) : '0';
+          outEl.style.transform = 'translateX(0%)';
+        }
+      } else if (trans.type === 'slide-left') {
+        inEl.style.opacity = '1';
+        inEl.style.transform = `translateX(${(1 - p) * 100}%)`;
+        if (outEl) {
+          outEl.style.opacity = trans.outgoingClip ? '1' : '0';
+          outEl.style.transform = `translateX(${-p * 100}%)`;
+        }
+      } else if (trans.type === 'slide-right') {
+        inEl.style.opacity = '1';
+        inEl.style.transform = `translateX(${-(1 - p) * 100}%)`;
+        if (outEl) {
+          outEl.style.opacity = trans.outgoingClip ? '1' : '0';
+          outEl.style.transform = `translateX(${p * 100}%)`;
+        }
+      }
+
+      if (trans.outgoingClip && prevVideo) {
+        const outClip = trans.outgoingClip;
+        if (prevVideo.getAttribute('data-clip-id') !== outClip.id) {
+          prevVideo.setAttribute('data-clip-id', outClip.id);
+          prevVideo.src = outClip.sourceUrl;
+        }
+        const outTarget = Math.max(0, (time - outClip.startTime) * outClip.speed + outClip.trimStart);
+        if (prevVideo.readyState >= 1 && Math.abs(prevVideo.currentTime - outTarget) > 0.2) {
+          prevVideo.currentTime = outTarget;
+        }
+      }
+    },
+    [project.tracks],
+  );
+
   // Sync static seek / pause state (only when NOT playing)
   useEffect(() => {
     if (isPlaying) return;
@@ -150,8 +215,9 @@ export function PlayerPreview() {
     if (useWebGLPreview && renderer) {
       renderer.renderFrame(video, clip, localTime);
     }
+    applyTransitionVisuals(currentTime, clip);
     syncSubtitlesAt(currentTime, false);
-  }, [isPlaying, currentTime, activeVideo, useWebGLPreview, syncSubtitlesAt]);
+  }, [isPlaying, currentTime, activeVideo, useWebGLPreview, applyTransitionVisuals, syncSubtitlesAt]);
 
   // Ensure newly mounted/switched clip starts playing when isPlaying is true
   useEffect(() => {
@@ -201,10 +267,11 @@ export function PlayerPreview() {
       }
     }
 
-    const updateUI = (t: number) => {
+    const updateUI = (t: number, activeClip: Clip | undefined) => {
       if (timeLabelRef.current) {
         timeLabelRef.current.textContent = formatTime(t);
       }
+      applyTransitionVisuals(t, activeClip);
       publishLiveTime(t);
       syncSubtitlesAt(t, false);
     };
@@ -253,7 +320,7 @@ export function PlayerPreview() {
         return;
       }
 
-      updateUI(liveTime);
+      updateUI(liveTime, active?.clip);
 
       if (
         active &&
@@ -279,7 +346,7 @@ export function PlayerPreview() {
       videoRef.current?.pause();
       setCurrentTime(getLiveTime());
     };
-  }, [isPlaying, project.tracks, project.duration, useWebGLPreview, getLiveTime, publishLiveTime, setCurrentTime, setPlaying, syncSubtitlesAt]);
+  }, [isPlaying, project.tracks, project.duration, useWebGLPreview, applyTransitionVisuals, getLiveTime, publishLiveTime, setCurrentTime, setPlaying, syncSubtitlesAt]);
 
   const handleVideoFrameReady = () => {
     const video = videoRef.current;
@@ -300,17 +367,17 @@ export function PlayerPreview() {
   };
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1.5 overflow-hidden bg-neutral-950 p-1.5 sm:gap-2 sm:p-2">
-      <div className="flex shrink-0 items-center gap-1 rounded-lg border border-neutral-800 bg-neutral-900 p-0.5 text-[11px]">
+    <section className="flex min-h-0 flex-1 flex-col items-center justify-between gap-1.5 overflow-hidden bg-[#0f0f11] px-2 py-1.5 sm:gap-2 sm:py-2">
+      <div className="flex shrink-0 items-center gap-0.5 rounded border border-white/[0.08] bg-[#16161a] p-0.5 text-[11px]">
         {RATIOS.map((ratio) => (
           <button
             key={ratio}
             type="button"
             onClick={() => setAspectRatio(ratio)}
-            className={`min-h-[34px] rounded-md px-3 font-semibold ${
+            className={`min-h-[28px] rounded-[3px] px-2.5 font-medium transition-colors ${
               (project.aspectRatio ?? '9:16') === ratio
-                ? 'bg-indigo-600 text-white'
-                : 'text-neutral-400 active:text-white'
+                ? 'bg-[#3b82f6] text-white'
+                : 'text-neutral-400 hover:text-neutral-200'
             }`}
           >
             {ratio}
@@ -318,60 +385,74 @@ export function PlayerPreview() {
         ))}
       </div>
 
-      <div className={`relative flex ${dims.aspectClass} h-full max-h-[28dvh] max-w-full items-center justify-center overflow-hidden rounded-xl border border-neutral-800 bg-black sm:max-h-[38dvh] md:max-h-[44dvh]`}>
-        {activeVideo && (
-          <video
-            ref={videoRef}
-            src={activeVideo.clip.sourceUrl}
-            playsInline
-            preload="auto"
-            muted={activeVideo.muted}
-            onLoadedData={handleVideoFrameReady}
-            onSeeked={handleVideoFrameReady}
-            onError={(e) => console.error('[PlayerPreview] Video playback error:', e.currentTarget.error)}
-            className={
-              useWebGLPreview
-                ? 'pointer-events-none absolute inset-0 h-full w-full object-contain opacity-0'
-                : 'h-full w-full object-contain'
-            }
+      <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
+        <div className={`relative flex ${dims.aspectClass} h-full max-h-full max-w-full items-center justify-center overflow-hidden rounded border border-white/[0.08] bg-black`}>
+          <div ref={outgoingLayerRef} className="pointer-events-none absolute inset-0 h-full w-full opacity-0">
+            <video
+              ref={prevVideoRef}
+              playsInline
+              muted
+              preload="auto"
+              className="h-full w-full object-contain"
+            />
+          </div>
+          <div ref={incomingLayerRef} className="relative h-full w-full">
+            {activeVideo && (
+              <video
+                ref={videoRef}
+                src={activeVideo.clip.sourceUrl}
+                playsInline
+                preload="auto"
+                muted={activeVideo.muted}
+                onLoadedData={handleVideoFrameReady}
+                onSeeked={handleVideoFrameReady}
+                onError={(e) => console.error('[PlayerPreview] Video playback error:', e.currentTarget.error)}
+                className={
+                  useWebGLPreview
+                    ? 'pointer-events-none absolute inset-0 h-full w-full object-contain opacity-0'
+                    : 'h-full w-full object-contain'
+                }
+              />
+            )}
+            <canvas
+              ref={canvasRef}
+              width={dims.width}
+              height={dims.height}
+              className={
+                useWebGLPreview && activeVideo
+                  ? 'pointer-events-none absolute inset-0 h-full w-full object-contain'
+                  : 'pointer-events-none hidden'
+              }
+            />
+          </div>
+          <canvas
+            ref={subtitleCanvasRef}
+            width={dims.width}
+            height={dims.height}
+            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
           />
-        )}
-        <canvas
-          ref={canvasRef}
-          width={dims.width}
-          height={dims.height}
-          className={
-            useWebGLPreview && activeVideo
-              ? 'pointer-events-none absolute inset-0 h-full w-full object-contain'
-              : 'pointer-events-none hidden'
-          }
-        />
-        <canvas
-          ref={subtitleCanvasRef}
-          width={dims.width}
-          height={dims.height}
-          className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-        />
-        {!activeVideo && (
-          <span className="pointer-events-none absolute px-4 text-center text-xs text-neutral-500">
-            Importe um vídeo para visualizar
-          </span>
-        )}
+          {!activeVideo && (
+            <span className="pointer-events-none absolute px-4 text-center text-[11px] text-neutral-500">
+              Importe uma mídia na barra inferior
+            </span>
+          )}
+        </div>
       </div>
 
-      <div className="flex w-full max-w-md shrink-0 items-center justify-between gap-3 px-2">
-        <span ref={timeLabelRef} className="font-mono text-xs text-neutral-300">
+      <div className="flex w-full max-w-md shrink-0 items-center justify-between gap-3 px-1">
+        <span ref={timeLabelRef} className="font-mono text-[11px] tabular-nums text-neutral-300">
           {formatTime(currentTime)}
         </span>
         <button
           type="button"
           onClick={togglePlay}
           disabled={project.duration <= 0}
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-indigo-600 px-5 text-xs font-semibold text-white disabled:opacity-40 active:bg-indigo-500"
+          aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
+          className="flex h-9 min-w-[76px] items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-4 text-[11px] font-semibold text-neutral-100 transition-colors hover:bg-[#2a2a31] disabled:opacity-35 active:bg-[#3b82f6] active:text-white"
         >
-          {isPlaying ? 'Pausar' : 'Play'}
+          {isPlaying ? '❚❚ Pausar' : '▶ Play'}
         </button>
-        <span className="font-mono text-xs text-neutral-500">{formatTime(project.duration)}</span>
+        <span className="font-mono text-[11px] tabular-nums text-neutral-500">{formatTime(project.duration)}</span>
       </div>
     </section>
   );

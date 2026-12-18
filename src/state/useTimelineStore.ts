@@ -1,5 +1,5 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useReducer, useRef, type ReactNode } from 'react';
-import type { AspectRatio, Clip, TrackType } from '../types/timeline';
+import type { AspectRatio, Clip, ClipTransition, TrackType } from '../types/timeline';
 import { clearSavedProject, loadSavedProject, saveProjectToIdb } from './projectStorage';
 import { DEFAULT_PROJECT, revokeUnusedBlobUrls, timelineReducer, type TimelineState } from './timelineReducer';
 
@@ -16,9 +16,14 @@ export interface TimelineStoreValue extends TimelineState {
   removeClip: (clipId: string) => void;
   splitClipAtCurrentTime: (clipId: string) => void;
   setClipSpeed: (clipId: string, speed: number) => void;
+  setClipTransition: (clipId: string, transition: ClipTransition) => void;
   updateClip: (clipId: string, patch: Partial<Clip>) => void;
   setAspectRatio: (aspectRatio: AspectRatio) => void;
   resetProject: () => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
   setCurrentTime: (time: number) => void;
   publishLiveTime: (time: number) => void;
   subscribeLiveTime: (listener: LiveTimeListener) => () => void;
@@ -30,7 +35,14 @@ export interface TimelineStoreValue extends TimelineState {
 const TimelineContext = createContext<TimelineStoreValue | null>(null);
 
 export function TimelineProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(timelineReducer, { project: DEFAULT_PROJECT, currentTime: 0, selectedClipId: null, isPlaying: false });
+  const [state, dispatch] = useReducer(timelineReducer, {
+    project: DEFAULT_PROJECT,
+    currentTime: 0,
+    selectedClipId: null,
+    isPlaying: false,
+    past: [],
+    future: [],
+  });
   const tracksRef = useRef(state.project.tracks);
   const hydratedRef = useRef(false);
   const liveTimeRef = useRef(state.currentTime);
@@ -84,9 +96,14 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
     removeClip: useCallback((clipId: string) => dispatch({ type: 'REMOVE_CLIP', clipId }), []),
     splitClipAtCurrentTime: useCallback((clipId: string) => dispatch({ type: 'SPLIT_CLIP', clipId, splitTime: liveTimeRef.current, newClipId: crypto.randomUUID() }), []),
     setClipSpeed: useCallback((clipId: string, speed: number) => dispatch({ type: 'SET_CLIP_SPEED', clipId, speed }), []),
+    setClipTransition: useCallback((clipId: string, transition: ClipTransition) => dispatch({ type: 'SET_CLIP_TRANSITION', clipId, transition }), []),
     updateClip: useCallback((clipId: string, patch: Partial<Clip>) => dispatch({ type: 'UPDATE_CLIP', clipId, patch }), []),
     setAspectRatio: useCallback((aspectRatio: AspectRatio) => dispatch({ type: 'SET_ASPECT_RATIO', aspectRatio }), []),
     resetProject: useCallback(() => { void clearSavedProject(); dispatch({ type: 'RESET_PROJECT' }); }, []),
+    undo: useCallback(() => dispatch({ type: 'UNDO' }), []),
+    redo: useCallback(() => dispatch({ type: 'REDO' }), []),
+    canUndo: state.past.length > 0,
+    canRedo: state.future.length > 0,
     setCurrentTime: useCallback((time: number) => {
       liveTimeRef.current = time;
       dispatch({ type: 'SET_CURRENT_TIME', time });

@@ -11,12 +11,13 @@ interface TrackRowProps {
   onSnapStart: (clipId: string, rawStart: number, duration: number) => number;
   onToggleMute: (trackId: string) => void;
   onToggleLock: (trackId: string) => void;
+  onOpenTransition?: () => void;
 }
 
 const TRACK_COLORS: Record<Track['type'], string> = {
-  video: 'bg-indigo-600/80 border-indigo-400',
-  audio: 'bg-emerald-600/80 border-emerald-400',
-  subtitle: 'bg-amber-600/80 border-amber-400',
+  video: 'bg-[#1f2937] border-[#3b82f6]/50',
+  audio: 'bg-[#162822] border-emerald-500/40',
+  subtitle: 'bg-[#292218] border-amber-500/40',
 };
 
 const TRACK_LABELS: Record<Track['type'], string> = {
@@ -34,6 +35,7 @@ export function TrackRow({
   onSnapStart,
   onToggleMute,
   onToggleLock,
+  onOpenTransition,
 }: TrackRowProps) {
   const dragRef = useRef<{ clipId: string; mode: 'move' | 'resize'; startX: number; origStart: number; origDur: number } | null>(null);
 
@@ -62,9 +64,9 @@ export function TrackRow({
   };
 
   return (
-    <div className="flex h-12 items-center border-b border-neutral-800 sm:h-14">
-      <div className="sticky left-0 z-10 flex h-full w-20 shrink-0 items-center justify-between border-r border-neutral-800 bg-neutral-900 px-1.5 sm:w-24">
-        <span className="text-[11px] font-semibold text-neutral-300">{TRACK_LABELS[track.type]}</span>
+    <div className="flex h-12 items-center border-b border-white/[0.08] bg-[#0f0f11] sm:h-14">
+      <div className="sticky left-0 z-10 flex h-full w-20 shrink-0 items-center justify-between border-r border-white/[0.08] bg-[#16161a] px-1.5 sm:w-24">
+        <span className="text-[10px] font-semibold tracking-wider text-neutral-400">{TRACK_LABELS[track.type]}</span>
         <div className="flex items-center gap-0.5">
           <button
             type="button"
@@ -90,38 +92,61 @@ export function TrackRow({
       </div>
 
       <div className="relative h-full flex-1">
-        {track.clips.map((clip) => {
+        {track.clips.map((clip, idx) => {
           const isSelected = clip.id === selectedClipId;
           const left = clip.startTime * pxPerSecond;
           const width = Math.max(36, clip.duration * pxPerSecond);
+          const hasTransition = Boolean(clip.transitionIn && clip.transitionIn.type !== 'none');
 
           return (
-            <div
-              key={clip.id}
-              role="button"
-              tabIndex={0}
-              onPointerDown={(e) => startDrag(e, clip, 'move')}
-              onPointerMove={onMoveDrag}
-              onPointerUp={endDrag}
-              onPointerCancel={endDrag}
-              style={{ left: `${left}px`, width: `${width}px` }}
-              className={`absolute top-1 bottom-1 flex min-h-[40px] touch-none select-none items-center overflow-hidden rounded-md border pl-2 pr-3 text-left text-[11px] font-medium text-white sm:top-1.5 sm:bottom-1.5 sm:min-h-[44px] ${
-                TRACK_COLORS[track.type]
-              } ${isSelected ? 'ring-2 ring-white' : 'opacity-90'}`}
-            >
-              {track.type === 'audio' && clip.sourceUrl && (
-                <AudioWaveform clipId={clip.id} sourceUrl={clip.sourceUrl} width={width} />
-              )}
-              <span className="relative z-10 truncate">
-                {clip.subtitleText ?? `${clip.duration.toFixed(1)}s (${clip.speed}x)`}
-              </span>
-              {track.type === 'subtitle' && !track.locked && (
-                <span
-                  onPointerDown={(e) => startDrag(e, clip, 'resize')}
-                  onPointerMove={onMoveDrag}
-                  onPointerUp={endDrag}
-                  className="absolute top-0 right-0 bottom-0 w-5 cursor-ew-resize bg-white/25 sm:w-3"
-                />
+            <div key={clip.id}>
+              <div
+                role="button"
+                tabIndex={0}
+                onPointerDown={(e) => startDrag(e, clip, 'move')}
+                onPointerMove={onMoveDrag}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+                style={{ left: `${left}px`, width: `${width}px` }}
+                className={`absolute top-1 bottom-1 flex min-h-[38px] touch-none select-none items-center overflow-hidden rounded border pl-2 pr-3 text-left text-[11px] font-medium text-neutral-100 sm:top-1.5 sm:bottom-1.5 sm:min-h-[42px] ${
+                  TRACK_COLORS[track.type]
+                } ${isSelected ? 'ring-1 ring-[#3b82f6] border-[#3b82f6]' : 'opacity-95'}`}
+              >
+                {track.type === 'audio' && clip.sourceUrl && (
+                  <AudioWaveform clipId={clip.id} sourceUrl={clip.sourceUrl} width={width} />
+                )}
+                <span className="relative z-10 truncate font-mono text-[10px]">
+                  {clip.subtitleText ?? `${clip.duration.toFixed(1)}s (${clip.speed}x)`}
+                </span>
+                {track.type === 'subtitle' && !track.locked && (
+                  <span
+                    onPointerDown={(e) => startDrag(e, clip, 'resize')}
+                    onPointerMove={onMoveDrag}
+                    onPointerUp={endDrag}
+                    className="absolute top-0 right-0 bottom-0 w-5 cursor-ew-resize bg-white/20 sm:w-3"
+                  />
+                )}
+              </div>
+              {track.type === 'video' && idx > 0 && onOpenTransition && (
+                <button
+                  type="button"
+                  title="Configurar transição"
+                  aria-label="Configurar transição"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectClip(clip.id);
+                    onOpenTransition();
+                  }}
+                  style={{ left: `${Math.max(0, left - 10)}px` }}
+                  className={`absolute top-1/2 z-20 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded border text-[9px] font-bold transition-colors ${
+                    hasTransition
+                      ? 'border-[#3b82f6] bg-[#3b82f6] text-white'
+                      : 'border-white/20 bg-[#1f1f24] text-neutral-300 hover:border-white/40'
+                  }`}
+                >
+                  ⇄
+                </button>
               )}
             </div>
           );

@@ -57,42 +57,43 @@ export function SubtitleEditor({ selectedClip, onClose }: SubtitleEditorProps) {
   };
 
   return (
-    <div className="max-h-[40dvh] overflow-y-auto border-t border-neutral-800 bg-neutral-900 px-3 py-2.5 text-xs">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="font-semibold text-neutral-200">Editor de Legendas</span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-neutral-400 active:text-white"
-        >
-          Fechar
-        </button>
-      </div>
+    <div className="fixed inset-0 z-40 flex items-end bg-black/50 md:static md:inset-auto md:block md:bg-transparent">
+      <div className="w-full max-h-[58dvh] overflow-y-auto rounded-t-xl border-t border-white/[0.08] bg-[#16161a] px-3 py-3 text-xs md:max-h-[38dvh] md:rounded-none">
+        <div className="mb-2.5 flex items-center justify-between">
+          <span className="font-semibold text-neutral-100">Legendas</span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-2.5 text-[11px] text-neutral-300 active:bg-neutral-700"
+          >
+            Fechar
+          </button>
+        </div>
 
-      <AutoSubtitlePanel selectedClip={selectedClip} />
+        <AutoSubtitlePanel selectedClip={selectedClip} />
 
-      <div className="mb-2.5 flex gap-2">
-        <input
-          type="text"
-          maxLength={160}
-          value={isSubtitleClip ? activeSub.text : draftText}
-          onChange={(e) => {
-            const clean = sanitizeSubtitleText(e.target.value);
-            if (isSubtitleClip) patchSubtitle({ text: clean });
-            else setDraftText(clean);
-          }}
-          placeholder="Texto da legenda..."
-          className="min-h-[44px] flex-1 rounded-md border border-neutral-700 bg-neutral-950 px-2.5 text-neutral-100"
-        />
-        <button
-          type="button"
-          disabled={!subtitleTrack}
-          onClick={handleAddSubtitle}
-          className="min-h-[44px] rounded-md bg-amber-600 px-3 font-semibold text-white disabled:opacity-40 active:bg-amber-500"
-        >
-          + Legenda
-        </button>
-      </div>
+        <div className="mb-2.5 flex gap-2">
+          <input
+            type="text"
+            maxLength={160}
+            value={isSubtitleClip ? activeSub.text : draftText}
+            onChange={(e) => {
+              const clean = sanitizeSubtitleText(e.target.value);
+              if (isSubtitleClip) patchSubtitle({ text: clean });
+              else setDraftText(clean);
+            }}
+            placeholder="Texto da legenda..."
+            className="min-h-[38px] flex-1 rounded border border-white/[0.08] bg-[#0f0f11] px-2.5 text-neutral-100"
+          />
+          <button
+            type="button"
+            disabled={!subtitleTrack}
+            onClick={handleAddSubtitle}
+            className="min-h-[38px] rounded bg-[#3b82f6] px-3 text-[11px] font-semibold text-white disabled:opacity-35 active:bg-[#2563eb]"
+          >
+            + Legenda
+          </button>
+        </div>
 
       {isSubtitleClip && selectedClip && (
         <div className="grid grid-cols-2 gap-2 border-t border-neutral-800 pt-2">
@@ -160,6 +161,7 @@ export function SubtitleEditor({ selectedClip, onClose }: SubtitleEditorProps) {
           </label>
         </div>
       )}
+    </div>
     </div>
   );
 }

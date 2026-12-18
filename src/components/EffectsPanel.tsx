@@ -31,32 +31,35 @@ export function EffectsPanel({ clip, onClose }: EffectsPanelProps) {
   };
 
   return (
-    <div className="max-h-[40dvh] overflow-y-auto border-t border-neutral-800 bg-neutral-900 px-3 py-2.5 text-xs">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="font-semibold text-neutral-200">Efeitos &amp; Cor</span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-neutral-400 active:text-white"
-        >
-          Fechar
-        </button>
-      </div>
-
-      <div className="mb-2.5 flex flex-wrap gap-1.5">
-        {Object.entries(COLOR_PRESETS).map(([name, preset]) => (
+    <div className="fixed inset-0 z-40 flex items-end bg-black/50 md:static md:inset-auto md:block md:bg-transparent">
+      <div className="w-full max-h-[56dvh] overflow-y-auto rounded-t-xl border-t border-white/[0.08] bg-[#16161a] px-3 py-3 text-xs md:max-h-[36dvh] md:rounded-none">
+        <div className="mb-2.5 flex items-center justify-between">
+          <span className="font-semibold text-neutral-100">Visual &amp; Cor</span>
           <button
-            key={name}
             type="button"
-            onClick={() => updateClip(clip.id, { colorAdjust: { ...preset } })}
-            className={`min-h-[44px] rounded-md px-3 font-medium ${
-              color.preset === name ? 'bg-indigo-600 text-white' : 'bg-neutral-800 text-neutral-300'
-            }`}
+            onClick={onClose}
+            className="flex h-8 items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-2.5 text-[11px] text-neutral-300 active:bg-neutral-700"
           >
-            {name}
+            Fechar
           </button>
-        ))}
-      </div>
+        </div>
+
+        <div className="mb-2.5 flex flex-wrap gap-1.5">
+          {Object.entries(COLOR_PRESETS).map(([name, preset]) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => updateClip(clip.id, { colorAdjust: { ...preset } })}
+              className={`min-h-[36px] rounded border px-2.5 text-[11px] font-medium ${
+                color.preset === name
+                  ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+                  : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
+              }`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
 
       <div className="mb-3 grid grid-cols-3 gap-2">
         <label className="flex flex-col gap-1 text-neutral-400">
@@ -160,6 +163,7 @@ export function EffectsPanel({ clip, onClose }: EffectsPanelProps) {
           +KF Opacidade
         </button>
       </div>
+    </div>
     </div>
   );
 }

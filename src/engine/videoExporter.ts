@@ -1,5 +1,6 @@
 import { createPreviewRenderer } from './previewRenderer';
 import { renderSubtitles } from './subtitleRenderer';
+import { evaluateTransition } from './transitions';
 import type { ExportWorkerResponse } from './exportWorker';
 import type { AspectRatio, Clip, Project } from '../types/timeline';
 
@@ -88,6 +89,11 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
   glCanvas.height = height;
   const renderer = createPreviewRenderer(glCanvas);
 
+  const prevGlCanvas = document.createElement('canvas');
+  prevGlCanvas.width = width;
+  prevGlCanvas.height = height;
+  const prevRenderer = createPreviewRenderer(prevGlCanvas);
+
   const subCanvas = document.createElement('canvas');
   subCanvas.width = width;
   subCanvas.height = height;
@@ -95,6 +101,11 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
   const videoEl = document.createElement('video');
   videoEl.playsInline = true;
   videoEl.crossOrigin = 'anonymous';
+
+  const prevVideoEl = document.createElement('video');
+  prevVideoEl.playsInline = true;
+  prevVideoEl.muted = true;
+  prevVideoEl.crossOrigin = 'anonymous';
 
   const audioEl = document.createElement('audio');
   audioEl.crossOrigin = 'anonymous';
@@ -120,13 +131,17 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
 
   const cleanup = () => {
     videoEl.pause();
+    prevVideoEl.pause();
     audioEl.pause();
     videoEl.removeAttribute('src');
+    prevVideoEl.removeAttribute('src');
     audioEl.removeAttribute('src');
     videoEl.load();
+    prevVideoEl.load();
     audioEl.load();
     combinedStream.getTracks().forEach((t) => t.stop());
     renderer.dispose();
+    prevRenderer.dispose();
     void audioCtx.close().catch(() => {});
   };
 
@@ -152,6 +167,7 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
           onProgress(Math.min(99, Math.round((t / project.duration) * 100)));
 
           const activeVid = findActiveClip(project, 'video', t);
+          const trans = activeVid ? evaluateTransition(project.tracks, activeVid.clip, t) : null;
           if (activeVid) {
             if (videoEl.src !== activeVid.clip.sourceUrl) videoEl.src = activeVid.clip.sourceUrl;
             const target = (t - activeVid.clip.startTime) * activeVid.clip.speed + activeVid.clip.trimStart;
@@ -161,8 +177,19 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
             }
             if (videoEl.paused) void videoEl.play().catch(() => {});
             renderer.renderFrame(videoEl, activeVid.clip, t - activeVid.clip.startTime);
+
+            if (trans?.outgoingClip) {
+              const outClip = trans.outgoingClip;
+              if (prevVideoEl.src !== outClip.sourceUrl) prevVideoEl.src = outClip.sourceUrl;
+              const outTarget = Math.max(0, (t - outClip.startTime) * outClip.speed + outClip.trimStart);
+              if (prevVideoEl.readyState >= 1 && Math.abs(prevVideoEl.currentTime - outTarget) > 0.25) {
+                prevVideoEl.currentTime = outTarget;
+              }
+              prevRenderer.renderFrame(prevVideoEl, outClip, Math.max(0, t - outClip.startTime));
+            }
           } else {
             if (!videoEl.paused) videoEl.pause();
+            if (!prevVideoEl.paused) prevVideoEl.pause();
             renderer.clear();
           }
 
@@ -184,8 +211,33 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
           renderSubtitles(subCanvas, subs);
 
           if (compCtx) {
-            compCtx.clearRect(0, 0, width, height);
-            compCtx.drawImage(glCanvas, 0, 0, width, height);
+            compCtx.globalAlpha = 1;
+            compCtx.fillStyle = '#000000';
+            compCtx.fillRect(0, 0, width, height);
+            if (!trans) {
+              compCtx.drawImage(glCanvas, 0, 0, width, height);
+            } else if (trans.type === 'fade') {
+              compCtx.globalAlpha = trans.progress;
+              compCtx.drawImage(glCanvas, 0, 0, width, height);
+            } else if (trans.type === 'crossfade') {
+              if (trans.outgoingClip) {
+                compCtx.globalAlpha = 1 - trans.progress;
+                compCtx.drawImage(prevGlCanvas, 0, 0, width, height);
+              }
+              compCtx.globalAlpha = trans.progress;
+              compCtx.drawImage(glCanvas, 0, 0, width, height);
+            } else if (trans.type === 'slide-left') {
+              if (trans.outgoingClip) {
+                compCtx.drawImage(prevGlCanvas, -trans.progress * width, 0, width, height);
+              }
+              compCtx.drawImage(glCanvas, (1 - trans.progress) * width, 0, width, height);
+            } else if (trans.type === 'slide-right') {
+              if (trans.outgoingClip) {
+                compCtx.drawImage(prevGlCanvas, trans.progress * width, 0, width, height);
+              }
+              compCtx.drawImage(glCanvas, -(1 - trans.progress) * width, 0, width, height);
+            }
+            compCtx.globalAlpha = 1;
             compCtx.drawImage(subCanvas, 0, 0, width, height);
           }
           requestAnimationFrame(step);

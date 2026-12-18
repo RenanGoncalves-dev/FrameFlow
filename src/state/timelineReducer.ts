@@ -1,10 +1,12 @@
-import type { AspectRatio, Clip, Project, Resolution, Track, TrackType } from '../types/timeline';
+import type { AspectRatio, Clip, ClipTransition, Project, Resolution, Track, TrackType } from '../types/timeline';
 
 export interface TimelineState {
   project: Project;
   currentTime: number;
   selectedClipId: string | null;
   isPlaying: boolean;
+  past: Project[];
+  future: Project[];
 }
 
 export type TimelineAction =
@@ -16,10 +18,13 @@ export type TimelineAction =
   | { type: 'REMOVE_CLIP'; clipId: string }
   | { type: 'SPLIT_CLIP'; clipId: string; splitTime: number; newClipId: string }
   | { type: 'SET_CLIP_SPEED'; clipId: string; speed: number }
+  | { type: 'SET_CLIP_TRANSITION'; clipId: string; transition: ClipTransition }
   | { type: 'UPDATE_CLIP'; clipId: string; patch: Partial<Clip> }
   | { type: 'SET_ASPECT_RATIO'; aspectRatio: AspectRatio }
   | { type: 'RESTORE_PROJECT'; project: Project }
   | { type: 'RESET_PROJECT' }
+  | { type: 'UNDO' }
+  | { type: 'REDO' }
   | { type: 'SET_CURRENT_TIME'; time: number }
   | { type: 'SELECT_CLIP'; clipId: string | null }
   | { type: 'SET_PLAYING'; isPlaying: boolean };
@@ -112,14 +117,55 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
     case 'UPDATE_CLIP':
       nextTracks = project.tracks.map((t) => (t.locked ? t : { ...t, clips: t.clips.map((c) => (c.id === action.clipId ? { ...c, ...action.patch } : c)) }));
       break;
+    case 'SET_CLIP_TRANSITION': {
+      const dur = Math.max(0.2, Math.min(1.5, action.transition.duration));
+      const nextTrans: ClipTransition | undefined =
+        action.transition.type === 'none' ? undefined : { type: action.transition.type, duration: dur };
+      nextTracks = project.tracks.map((t) =>
+        t.locked
+          ? t
+          : {
+              ...t,
+              clips: t.clips.map((c) => (c.id === action.clipId ? { ...c, transitionIn: nextTrans } : c)),
+            },
+      );
+      break;
+    }
     case 'SET_ASPECT_RATIO':
-      return { ...state, project: { ...project, aspectRatio: action.aspectRatio, resolution: ASPECT_RESOLUTIONS[action.aspectRatio] } };
+      return {
+        ...state,
+        past: [...state.past.slice(-24), project],
+        future: [],
+        project: { ...project, aspectRatio: action.aspectRatio, resolution: ASPECT_RESOLUTIONS[action.aspectRatio] },
+      };
     case 'RESTORE_PROJECT':
       revokeUnusedBlobUrls(project.tracks, action.project.tracks);
-      return { project: action.project, currentTime: 0, selectedClipId: null, isPlaying: false };
+      return { project: action.project, currentTime: 0, selectedClipId: null, isPlaying: false, past: [], future: [] };
     case 'RESET_PROJECT':
       revokeUnusedBlobUrls(project.tracks, []);
-      return { project: DEFAULT_PROJECT, currentTime: 0, selectedClipId: null, isPlaying: false };
+      return { project: DEFAULT_PROJECT, currentTime: 0, selectedClipId: null, isPlaying: false, past: [], future: [] };
+    case 'UNDO': {
+      if (state.past.length === 0) return state;
+      const previous = state.past[state.past.length - 1];
+      return {
+        ...state,
+        project: previous,
+        currentTime: Math.min(state.currentTime, previous.duration),
+        past: state.past.slice(0, -1),
+        future: [project, ...state.future.slice(0, 24)],
+      };
+    }
+    case 'REDO': {
+      if (state.future.length === 0) return state;
+      const next = state.future[0];
+      return {
+        ...state,
+        project: next,
+        currentTime: Math.min(state.currentTime, next.duration),
+        past: [...state.past.slice(-24), project],
+        future: state.future.slice(1),
+      };
+    }
     case 'SET_CURRENT_TIME':
       return { ...state, currentTime: Math.max(0, Math.min(action.time, project.duration)) };
     case 'SELECT_CLIP':
@@ -130,6 +176,8 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
 
   return {
     ...state,
+    past: [...state.past.slice(-24), project],
+    future: [],
     selectedClipId: action.type === 'REMOVE_CLIP' && state.selectedClipId === action.clipId ? null : state.selectedClipId,
     project: { ...project, tracks: nextTracks, duration: computeDuration(nextTracks) },
   };
