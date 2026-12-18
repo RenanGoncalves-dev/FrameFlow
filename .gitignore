@@ -1,11 +1,11 @@
 node_modules
-dist
+dist/
 dist-ssr
-src-tauri/target
+src-tauri/target/
+android/app/build/
+releases/
+*.AppImage
+*.apk
+*.exe
 *.local
 .DS_Store
-
-# Permitir APKs versionados na pasta releases
-!releases/
-!releases/*.apk
-releases/
