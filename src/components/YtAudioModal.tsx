@@ -93,7 +93,11 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
     } catch (err) {
       console.error('[ImportarLink] Download failed:', err);
       setStatus('idle');
-      setError(err instanceof Error ? err.message : 'Falha ao importar mídia do link.');
+      const friendly = err instanceof Error ? err.message : 'Falha ao importar mídia do link.';
+      setError(friendly);
+      if (friendly.includes('403') || friendly.includes('Cookies') || friendly.includes('Cobalt')) {
+        setShowAdvanced(true);
+      }
       setErrorDetails(
         err instanceof DownloadError && err.technicalDetails
           ? err.technicalDetails

@@ -94,6 +94,9 @@ export function platformLabel(platform: MediaPlatform): string {
 
 export function toFriendlyDownloadError(raw: string): string {
   const lower = raw.toLowerCase();
+  if (lower.includes('http error 403') || lower.includes('signature solving') || lower.includes('po token')) {
+    return 'O YouTube bloqueou o download direto (403 / exige runtime JS ou PO Token). Informe Cookies ou configure uma API Cobalt/Backend.';
+  }
   if (lower.includes('precondition') || lower.includes('http error 400')) {
     return 'YouTube bloqueou a requisição (Erro 400). Tente atualizar o yt-dlp ou informar cookies.';
   }

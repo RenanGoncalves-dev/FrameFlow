@@ -27,7 +27,7 @@ class YtDlpBridge(
                 try {
                     YoutubeDL.getInstance().updateYoutubeDL(
                         context.applicationContext,
-                        YoutubeDL.UpdateChannel._STABLE
+                        YoutubeDL.UpdateChannel._NIGHTLY
                     )
                 } catch (_: Exception) {
                     // Network may be unavailable at startup; retry on demand if needed
@@ -83,18 +83,20 @@ class YtDlpBridge(
                 android.util.Log.e("FrameFlowYtDlp", "Primary download failed: $msg", primaryErr)
                 if (msg.contains("Precondition", ignoreCase = true) ||
                     msg.contains("400", ignoreCase = true) ||
+                    msg.contains("403", ignoreCase = true) ||
+                    msg.contains("Signature", ignoreCase = true) ||
                     msg.contains("Sign in", ignoreCase = true)
                 ) {
                     try {
                         YoutubeDL.getInstance().updateYoutubeDL(
                             context.applicationContext,
-                            YoutubeDL.UpdateChannel._STABLE
+                            YoutubeDL.UpdateChannel._NIGHTLY
                         )
                     } catch (_: Exception) {
                     }
                 }
                 try {
-                    runDownload(target, mode, outDir, cookieFile, clientArgs = "youtube:player_client=tv,android_vr,web", strictFormat = false)
+                    runDownload(target, mode, outDir, cookieFile, clientArgs = "youtube:player_client=ios,android_sdkless,mweb", strictFormat = false)
                     val outFile = findOutputFile(outDir, beforeFiles)
                     val title = outFile?.nameWithoutExtension ?: "Mídia"
                     emitResult(callbackId, true, title, outFile?.absolutePath ?: "", mode, "", "")
@@ -143,6 +145,7 @@ class YtDlpBridge(
         }
 
         request.addOption("--no-playlist")
+        request.addOption("--rm-cache-dir")
         request.addOption("--windows-filenames")
         request.addOption("--no-overwrites")
         request.addOption("--no-mtime")
@@ -153,15 +156,17 @@ class YtDlpBridge(
     private fun friendlyError(raw: String?): String {
         val msg = raw ?: ""
         return when {
+            msg.contains("HTTP Error 403", true) || msg.contains("Signature solving", true) || msg.contains("PO Token", true) ->
+                "O YouTube bloqueou o download direto no celular (403 / exige runtime JS ou PO Token). Use Cookies ou uma API Cobalt/Backend nas opções avançadas."
             msg.contains("Precondition", true) || msg.contains("HTTP Error 400", true) ->
-                "O YouTube bloqueou a requisição (Erro 400). Tente novamente ou configure cookies de sessão."
+                "O YouTube bloqueou a requisição (Erro 400). Tente novamente ou configure cookies/API externa."
             msg.contains("Please sign in", true) || msg.contains("Sign in to confirm", true) ->
                 "Este vídeo exige login/verificação. Adicione cookies Netscape nas opções avançadas."
             msg.contains("Unsupported URL", true) ->
                 "Link não suportado. Use links do YouTube, Instagram ou TikTok."
             msg.contains("Private video", true) || msg.contains("unavailable", true) ->
                 "Vídeo privado ou indisponível."
-            else -> "Não foi possível baixar a mídia. Verifique o link e sua conexão."
+            else -> "Não foi possível baixar a mídia. Verifique os detalhes técnicos abaixo."
         }
     }
 
