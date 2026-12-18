@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "tauri": "tauri"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

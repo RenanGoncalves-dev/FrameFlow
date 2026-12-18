@@ -8,3 +8,4 @@ src-tauri/target
 # Permitir APKs versionados na pasta releases
 !releases/
 !releases/*.apk
+releases/
