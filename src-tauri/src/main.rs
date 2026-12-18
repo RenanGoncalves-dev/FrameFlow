@@ -32,16 +32,27 @@ fn main() {
             .filter(|p| std::path::Path::new(p).is_dir())
             .collect();
         if !existing_gst.is_empty() {
-            let joined = existing_gst.join(":");
             let prev = std::env::var("GST_PLUGIN_SYSTEM_PATH_1_0").unwrap_or_default();
-            let combined = if prev.is_empty() {
-                joined.clone()
-            } else {
-                format!("{prev}:{joined}")
-            };
+            let mut parts: Vec<&str> = prev.split(':').filter(|s| !s.is_empty()).collect();
+            for dir in &existing_gst {
+                if !parts.contains(dir) {
+                    parts.push(dir);
+                }
+            }
+            let combined = parts.join(":");
             std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", &combined);
             std::env::set_var("GST_PLUGIN_PATH_1_0", &combined);
             std::env::set_var("GST_PLUGIN_SYSTEM_PATH", &combined);
+        }
+        let host_scanners = [
+            "/usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner",
+            "/usr/libexec/gstreamer-1.0/gst-plugin-scanner",
+            "/usr/lib/gstreamer-1.0/gst-plugin-scanner",
+            "/usr/lib/aarch64-linux-gnu/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner",
+        ];
+        if let Some(scanner) = host_scanners.iter().find(|p| std::path::Path::new(p).is_file()) {
+            std::env::set_var("GST_PLUGIN_SCANNER_1_0", scanner);
+            std::env::set_var("GST_PLUGIN_SCANNER", scanner);
         }
         println!(
             "[FrameFlow][linux] WEBKIT_DISABLE_DMABUF_RENDERER={:?}, GDK_BACKEND={:?}, GST_PLUGIN_SYSTEM_PATH_1_0={:?}",

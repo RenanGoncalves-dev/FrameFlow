@@ -83,11 +83,15 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
     };
 
     probe.onerror = () => {
-      console.error('[Toolbar] Failed to load video metadata:', { label, sourceUrl, error: probe.error });
+      const code = probe.error?.code;
+      const msg = probe.error?.message;
+      console.error('[Toolbar] Failed to load video metadata:', { label, sourceUrl, code, msg });
       probe.removeAttribute('src');
       probe.load();
       if (revokeOnFail) URL.revokeObjectURL(sourceUrl);
-      setImportError('Não foi possível carregar este vídeo. Verifique o formato.');
+      setImportError(
+        `Não foi possível carregar este vídeo${code ? ` (código ${code}${msg ? `: ${msg}` : ''})` : ''}.`,
+      );
     };
   };
 
