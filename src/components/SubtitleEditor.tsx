@@ -57,8 +57,13 @@ export function SubtitleEditor({ selectedClip, onClose }: SubtitleEditorProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end bg-black/50 md:static md:inset-auto md:block md:bg-transparent">
-      <div className="w-full max-h-[58dvh] overflow-y-auto rounded-t-xl border-t border-white/[0.08] bg-[#16161a] px-3 py-3 text-xs md:max-h-[38dvh] md:rounded-none">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-end bg-black/60 md:static md:inset-auto md:z-auto md:block md:bg-transparent"
+    >
+      <div className="w-full max-h-[75dvh] overflow-y-auto rounded-t-xl border-t border-white/[0.08] bg-[#16161a] px-3 pt-3 pb-[max(1.25rem,var(--safe-bottom))] text-xs md:max-h-[38dvh] md:rounded-none md:pb-3">
         <div className="mb-2.5 flex items-center justify-between">
           <span className="font-semibold text-neutral-100">Legendas</span>
           <button

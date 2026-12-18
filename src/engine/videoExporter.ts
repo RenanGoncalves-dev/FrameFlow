@@ -217,7 +217,7 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
             if (!trans) {
               compCtx.drawImage(glCanvas, 0, 0, width, height);
             } else if (trans.type === 'fade') {
-              compCtx.globalAlpha = trans.progress;
+              compCtx.globalAlpha = trans.incomingOpacity ?? trans.progress;
               compCtx.drawImage(glCanvas, 0, 0, width, height);
             } else if (trans.type === 'crossfade') {
               if (trans.outgoingClip) {

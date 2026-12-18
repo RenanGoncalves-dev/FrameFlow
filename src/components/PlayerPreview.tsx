@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { createPreviewRenderer, type PreviewRenderer } from '../engine/previewRenderer';
 import { renderSubtitles } from '../engine/subtitleRenderer';
-import { evaluateTransition } from '../engine/transitions';
+import { evaluateTransition, findNextClip } from '../engine/transitions';
 import { useTimelineStore } from '../state/useTimelineStore';
 import type { AspectRatio, Clip, Track } from '../types/timeline';
 
@@ -144,7 +144,7 @@ export function PlayerPreview() {
 
       const p = trans.progress;
       if (trans.type === 'fade') {
-        inEl.style.opacity = String(p);
+        inEl.style.opacity = String(trans.incomingOpacity ?? p);
         inEl.style.transform = 'translateX(0%)';
         if (outEl) outEl.style.opacity = '0';
       } else if (trans.type === 'crossfade') {
@@ -291,27 +291,41 @@ export function PlayerPreview() {
       const currentVideo = videoRef.current;
       const active = findActiveVideo(project.tracks, liveTime);
 
-      if (active && currentVideo && !currentVideo.paused && currentVideo.readyState >= 2) {
+      if (active) {
         const { clip } = active;
         if (activeClipIdRef.current !== clip.id) {
-          // Switched to a new clip on timeline
+          activeClipIdRef.current = clip.id;
           setCurrentTime(liveTime);
-          return;
+          lastPerf = now;
+        } else if (currentVideo && !currentVideo.paused && !currentVideo.ended && currentVideo.readyState >= 2) {
+          const speed = Math.max(0.25, clip.speed);
+          liveTime = clip.startTime + Math.max(0, currentVideo.currentTime - clip.trimStart) / speed;
+          const clipEnd = clip.startTime + clip.duration;
+          if (liveTime >= clipEnd - 0.02) {
+            const nextClip = findNextClip(project.tracks, clip);
+            if (nextClip && nextClip.startTime <= clipEnd + 0.05) {
+              liveTime = Math.max(liveTime, nextClip.startTime);
+              activeClipIdRef.current = nextClip.id;
+            } else {
+              liveTime = clipEnd;
+              activeClipIdRef.current = null;
+            }
+            setCurrentTime(liveTime);
+          } else if (useWebGLPreview && rendererRef.current) {
+            rendererRef.current.renderFrame(currentVideo, clip, Math.max(0, liveTime - clip.startTime));
+          }
+          lastPerf = now;
+        } else {
+          lastPerf = now;
         }
-        const speed = Math.max(0.25, clip.speed);
-        liveTime = clip.startTime + Math.max(0, currentVideo.currentTime - clip.trimStart) / speed;
-        if (useWebGLPreview && rendererRef.current) {
-          rendererRef.current.renderFrame(currentVideo, clip, Math.max(0, liveTime - clip.startTime));
-        }
-        lastPerf = now;
       } else {
         const dt = Math.min(0.1, (now - lastPerf) / 1000);
         lastPerf = now;
         liveTime += dt;
         const nextActive = findActiveVideo(project.tracks, liveTime);
         if (nextActive && nextActive.clip.id !== activeClipIdRef.current) {
+          activeClipIdRef.current = nextActive.clip.id;
           setCurrentTime(liveTime);
-          return;
         }
       }
 
@@ -326,6 +340,7 @@ export function PlayerPreview() {
         active &&
         currentVideo &&
         !currentVideo.paused &&
+        !currentVideo.ended &&
         typeof currentVideo.requestVideoFrameCallback === 'function'
       ) {
         rvfcVideo = currentVideo;
@@ -352,12 +367,42 @@ export function PlayerPreview() {
     const video = videoRef.current;
     const renderer = rendererRef.current;
     if (!video || !activeVideo) return;
-    if (isPlaying && video.paused) {
-      void video.play().catch(() => {});
+    const { clip } = activeVideo;
+    const live = getLiveTime();
+    const localTime = Math.max(0, live - clip.startTime);
+    if (isPlaying) {
+      const targetTime = Math.max(0, localTime * clip.speed + clip.trimStart);
+      if (video.playbackRate !== clip.speed) video.playbackRate = clip.speed;
+      if (video.readyState >= 1 && Math.abs(video.currentTime - targetTime) > 0.15) {
+        video.currentTime = targetTime;
+      }
+      if (video.paused) {
+        void video.play().catch(() => {});
+      }
+    } else if (useWebGLPreview && renderer) {
+      renderer.renderFrame(video, clip, localTime);
     }
-    const localTime = Math.max(0, getLiveTime() - activeVideo.clip.startTime);
-    if (!isPlaying && useWebGLPreview && renderer) {
-      renderer.renderFrame(video, activeVideo.clip, localTime);
+  };
+
+  const handleVideoEnded = () => {
+    if (!isPlaying || !activeVideo) return;
+    const nextClip = findNextClip(project.tracks, activeVideo.clip);
+    if (nextClip) {
+      const nextTime = Math.max(getLiveTime(), nextClip.startTime);
+      activeClipIdRef.current = nextClip.id;
+      publishLiveTime(nextTime);
+      setCurrentTime(nextTime);
+      return;
+    }
+    const endTime = activeVideo.clip.startTime + activeVideo.clip.duration;
+    if (endTime >= project.duration) {
+      publishLiveTime(0);
+      setCurrentTime(0);
+      setPlaying(false);
+    } else {
+      activeClipIdRef.current = null;
+      publishLiveTime(endTime);
+      setCurrentTime(endTime);
     }
   };
 
@@ -399,13 +444,16 @@ export function PlayerPreview() {
           <div ref={incomingLayerRef} className="relative h-full w-full">
             {activeVideo && (
               <video
+                key={activeVideo.clip.id}
                 ref={videoRef}
                 src={activeVideo.clip.sourceUrl}
                 playsInline
                 preload="auto"
                 muted={activeVideo.muted}
                 onLoadedData={handleVideoFrameReady}
+                onCanPlay={handleVideoFrameReady}
                 onSeeked={handleVideoFrameReady}
+                onEnded={handleVideoEnded}
                 onError={(e) => console.error('[PlayerPreview] Video playback error:', e.currentTarget.error)}
                 className={
                   useWebGLPreview
