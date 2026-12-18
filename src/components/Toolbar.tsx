@@ -66,6 +66,8 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
     probe.onloadedmetadata = () => {
       const duration = Number.isFinite(probe.duration) && probe.duration > 0 ? probe.duration : 5;
       console.log('[Toolbar] Video metadata loaded:', { label, sourceUrl, duration, width: probe.videoWidth, height: probe.videoHeight });
+      probe.removeAttribute('src');
+      probe.load();
       const trackEnd = targetTrack.clips.reduce(
         (max, clip) => Math.max(max, clip.startTime + clip.duration),
         0,
@@ -82,6 +84,8 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
 
     probe.onerror = () => {
       console.error('[Toolbar] Failed to load video metadata:', { label, sourceUrl, error: probe.error });
+      probe.removeAttribute('src');
+      probe.load();
       if (revokeOnFail) URL.revokeObjectURL(sourceUrl);
       setImportError('Não foi possível carregar este vídeo. Verifique o formato.');
     };
