@@ -6,12 +6,91 @@ interface ExportModalProps {
   onClose: () => void;
 }
 
+interface CompletedExport {
+  blob: Blob;
+  url: string;
+  filename: string;
+  sizeLabel: string;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function playCompletionFeedback(filename: string, sizeLabel: string): void {
+  try {
+    navigator.vibrate?.([80, 40, 80]);
+  } catch {
+    // Ignore unsupported vibrate
+  }
+  try {
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.09);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.3);
+    setTimeout(() => void ctx.close().catch(() => {}), 400);
+  } catch {
+    // Ignore audio context restriction
+  }
+  try {
+    if (typeof Notification !== 'undefined') {
+      const body = `${filename} (${sizeLabel}) pronto.`;
+      if (Notification.permission === 'granted') {
+        new Notification('FrameFlow — Exportação concluída!', { body });
+      } else if (Notification.permission === 'default') {
+        void Notification.requestPermission().then((perm) => {
+          if (perm === 'granted') new Notification('FrameFlow — Exportação concluída!', { body });
+        });
+      }
+    }
+  } catch {
+    // Ignore unsupported OS notification
+  }
+}
+
 export function ExportModal({ onClose }: ExportModalProps) {
   const { project, setPlaying } = useTimelineStore();
   const [resolution, setResolution] = useState<ExportResolution>('720p');
   const [isExporting, setIsExporting] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [completed, setCompleted] = useState<CompletedExport | null>(null);
+
+  const triggerDownload = (item: CompletedExport) => {
+    const link = document.createElement('a');
+    link.href = item.url;
+    link.download = item.filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
+  const handleShare = async () => {
+    if (!completed) return;
+    try {
+      const file = new File([completed.blob], completed.filename, { type: completed.blob.type || 'video/mp4' });
+      if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: completed.filename });
+        return;
+      }
+    } catch {
+      // Fallback to standard download
+    }
+    triggerDownload(completed);
+  };
+
+  const handleClose = () => {
+    if (completed) URL.revokeObjectURL(completed.url);
+    onClose();
+  };
 
   const handleExport = async () => {
     setError(null);
@@ -25,14 +104,11 @@ export function ExportModal({ onClose }: ExportModalProps) {
         onProgress: setProgress,
       });
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      onClose();
+      const sizeLabel = formatBytes(blob.size);
+      const item: CompletedExport = { blob, url, filename, sizeLabel };
+      setCompleted(item);
+      triggerDownload(item);
+      playCompletionFeedback(filename, sizeLabel);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao exportar vídeo.');
     } finally {
@@ -42,62 +118,90 @@ export function ExportModal({ onClose }: ExportModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-      <div className="w-full max-w-sm rounded-lg border border-white/[0.08] bg-[#16161a] p-4 text-xs text-neutral-100">
+      <div className="w-full max-w-sm rounded-lg border border-white/[0.08] bg-[#16161a] p-4 pb-[max(1rem,var(--safe-bottom))] text-xs text-neutral-100">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold">Exportar Vídeo</h2>
           <button
             type="button"
             disabled={isExporting}
-            onClick={onClose}
+            onClick={handleClose}
             className="h-8 rounded border border-white/[0.08] bg-[#1f1f24] px-2.5 text-[11px] text-neutral-300 disabled:opacity-40"
           >
             Fechar
           </button>
         </div>
 
-        <div className="mb-4 flex gap-2">
-          {(['720p', '1080p'] as const).map((res) => (
-            <button
-              key={res}
-              type="button"
-              disabled={isExporting}
-              onClick={() => setResolution(res)}
-              className={`min-h-[40px] flex-1 rounded border font-semibold disabled:opacity-50 ${
-                resolution === res
-                  ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-                  : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
-              }`}
-            >
-              {res}
-            </button>
-          ))}
-        </div>
-
-        {isExporting && (
-          <div className="mb-4">
-            <div className="mb-1 flex justify-between text-neutral-300">
-              <span>Renderizando localmente...</span>
-              <span className="font-mono">{progress}%</span>
+        {completed ? (
+          <div className="flex flex-col gap-3">
+            <div className="rounded border border-emerald-500/30 bg-emerald-950/30 p-3">
+              <p className="font-semibold text-emerald-300">Exportação concluída!</p>
+              <p className="mt-1 truncate font-mono text-[11px] text-neutral-200">{completed.filename}</p>
+              <p className="text-[11px] text-neutral-400">Tamanho aproximado: {completed.sizeLabel}</p>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1f1f24]">
-              <div
-                style={{ width: `${progress}%` }}
-                className="h-full bg-[#3b82f6] transition-all"
-              />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => void handleShare()}
+                className="min-h-[40px] flex-1 rounded bg-[#3b82f6] px-3 font-semibold text-white active:bg-[#2563eb]"
+              >
+                Abrir / Compartilhar
+              </button>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="min-h-[40px] rounded border border-white/[0.08] bg-[#1f1f24] px-4 font-medium text-neutral-200"
+              >
+                Fechar
+              </button>
             </div>
           </div>
+        ) : (
+          <>
+            <div className="mb-4 flex gap-2">
+              {(['720p', '1080p'] as const).map((res) => (
+                <button
+                  key={res}
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => setResolution(res)}
+                  className={`min-h-[40px] flex-1 rounded border font-semibold disabled:opacity-50 ${
+                    resolution === res
+                      ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+                      : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
+                  }`}
+                >
+                  {res}
+                </button>
+              ))}
+            </div>
+
+            {isExporting && (
+              <div className="mb-4">
+                <div className="mb-1 flex justify-between text-neutral-300">
+                  <span>Renderizando localmente...</span>
+                  <span className="font-mono">{progress}%</span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1f1f24]">
+                  <div
+                    style={{ width: `${progress}%` }}
+                    className="h-full bg-[#3b82f6] transition-all"
+                  />
+                </div>
+              </div>
+            )}
+
+            {error && <p className="mb-3 text-rose-400">{error}</p>}
+
+            <button
+              type="button"
+              disabled={isExporting || project.duration <= 0}
+              onClick={() => void handleExport()}
+              className="min-h-[42px] w-full rounded bg-[#3b82f6] font-semibold text-white disabled:opacity-40 active:bg-[#2563eb]"
+            >
+              {isExporting ? `Exportando (${progress}%)...` : 'Iniciar Exportação'}
+            </button>
+          </>
         )}
-
-        {error && <p className="mb-3 text-rose-400">{error}</p>}
-
-        <button
-          type="button"
-          disabled={isExporting || project.duration <= 0}
-          onClick={() => void handleExport()}
-          className="min-h-[42px] w-full rounded bg-[#3b82f6] font-semibold text-white disabled:opacity-40 active:bg-[#2563eb]"
-        >
-          {isExporting ? `Exportando (${progress}%)...` : 'Iniciar Exportação'}
-        </button>
       </div>
     </div>
   );

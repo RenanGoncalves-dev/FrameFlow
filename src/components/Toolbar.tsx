@@ -4,7 +4,9 @@ import { useTimelineStore } from '../state/useTimelineStore';
 import { AudioLibraryModal } from './AudioLibraryModal';
 import { EffectsPanel } from './EffectsPanel';
 import { SubtitleEditor } from './SubtitleEditor';
+import { TextOverlayPanel } from './TextOverlayPanel';
 import { TransitionPanel } from './TransitionPanel';
+import { VolumePanel } from './VolumePanel';
 import { YtAudioModal } from './YtAudioModal';
 
 const SPEED_PRESETS = [0.5, 1, 1.5, 2] as const;
@@ -25,7 +27,9 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
   } = useTimelineStore();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [activePanel, setActivePanel] = useState<'effects' | 'subtitles' | 'transitions' | 'audio' | 'yt' | null>(null);
+  const [activePanel, setActivePanel] = useState<
+    'effects' | 'subtitles' | 'text' | 'volume' | 'transitions' | 'audio' | 'yt' | null
+  >(null);
   const [importError, setImportError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -121,6 +125,12 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
       {activePanel === 'effects' && selectedClip && (
         <EffectsPanel clip={selectedClip} onClose={() => setActivePanel(null)} />
       )}
+      {activePanel === 'volume' && (
+        <VolumePanel clip={selectedClip} onClose={() => setActivePanel(null)} />
+      )}
+      {activePanel === 'text' && (
+        <TextOverlayPanel selectedClip={selectedClip} onClose={() => setActivePanel(null)} />
+      )}
       {activePanel === 'subtitles' && (
         <SubtitleEditor selectedClip={selectedClip} onClose={() => setActivePanel(null)} />
       )}
@@ -173,6 +183,43 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
 
         <button
           type="button"
+          onClick={() => setActivePanel((prev) => (prev === 'volume' ? null : 'volume'))}
+          className={`flex h-11 min-w-[54px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
+            activePanel === 'volume'
+              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
+          }`}
+        >
+          <span className="text-xs leading-none">🔊</span>
+          <span className="mt-0.5 whitespace-nowrap">Volume</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!canDetachAudio}
+          onClick={() => selectedClip && detachAudio(selectedClip.id)}
+          title="Separar áudio do vídeo"
+          className="flex h-11 min-w-[58px] shrink-0 flex-col items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-2 text-[10px] font-medium text-neutral-200 disabled:opacity-35 active:bg-[#2a2a31]"
+        >
+          <span className="text-xs leading-none">♫</span>
+          <span className="mt-0.5 whitespace-nowrap">Sep. Áudio</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePanel((prev) => (prev === 'text' ? null : 'text'))}
+          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
+            activePanel === 'text'
+              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
+          }`}
+        >
+          <span className="text-xs font-bold leading-none">T</span>
+          <span className="mt-0.5 whitespace-nowrap">Texto</span>
+        </button>
+
+        <button
+          type="button"
           disabled={!selectedClip}
           onClick={() => setActivePanel((prev) => (prev === 'effects' ? null : 'effects'))}
           className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium disabled:opacity-35 ${
@@ -182,20 +229,7 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
           }`}
         >
           <span className="text-xs leading-none">◐</span>
-          <span className="mt-0.5 whitespace-nowrap">Visual</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActivePanel((prev) => (prev === 'subtitles' ? null : 'subtitles'))}
-          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
-            activePanel === 'subtitles'
-              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
-          }`}
-        >
-          <span className="text-xs font-bold leading-none">T</span>
-          <span className="mt-0.5 whitespace-nowrap">Texto</span>
+          <span className="mt-0.5 whitespace-nowrap">Filtros</span>
         </button>
 
         <button
@@ -213,6 +247,19 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
 
         <button
           type="button"
+          onClick={() => setActivePanel((prev) => (prev === 'subtitles' ? null : 'subtitles'))}
+          className={`flex h-11 min-w-[56px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
+            activePanel === 'subtitles'
+              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
+          }`}
+        >
+          <span className="text-xs leading-none">💬</span>
+          <span className="mt-0.5 whitespace-nowrap">Legendas</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActivePanel((prev) => (prev === 'audio' ? null : 'audio'))}
           className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
             activePanel === 'audio'
@@ -221,18 +268,7 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
           }`}
         >
           <span className="text-xs leading-none">♪</span>
-          <span className="mt-0.5 whitespace-nowrap">Áudio</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={!canDetachAudio}
-          onClick={() => selectedClip && detachAudio(selectedClip.id)}
-          title="Separar áudio do vídeo"
-          className="flex h-11 min-w-[58px] shrink-0 flex-col items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-2 text-[10px] font-medium text-neutral-200 disabled:opacity-35 active:bg-[#2a2a31]"
-        >
-          <span className="text-xs leading-none">♫</span>
-          <span className="mt-0.5 whitespace-nowrap">Sep. Áudio</span>
+          <span className="mt-0.5 whitespace-nowrap">Música</span>
         </button>
 
         <button

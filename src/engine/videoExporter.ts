@@ -1,5 +1,6 @@
 import { createPreviewRenderer } from './previewRenderer';
 import { renderSubtitles } from './subtitleRenderer';
+import { renderFreeTexts } from './textRenderer';
 import { evaluateTransition } from './transitions';
 import type { ExportWorkerResponse } from './exportWorker';
 import type { AspectRatio, Clip, Project } from '../types/timeline';
@@ -98,6 +99,10 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
   subCanvas.width = width;
   subCanvas.height = height;
 
+  const textCanvas = document.createElement('canvas');
+  textCanvas.width = width;
+  textCanvas.height = height;
+
   const videoEl = document.createElement('video');
   videoEl.playsInline = true;
   videoEl.crossOrigin = 'anonymous';
@@ -172,7 +177,7 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
             videoGain.gain.value =
               activeVid.muted || activeVid.clip.muted || activeVid.clip.audioDetached
                 ? 0
-                : Math.max(0, Math.min(1, activeVid.clip.volume ?? 1));
+                : Math.max(0, Math.min(2, activeVid.clip.volume ?? 1));
             if (videoEl.src !== activeVid.clip.sourceUrl) videoEl.src = activeVid.clip.sourceUrl;
             const target = (t - activeVid.clip.startTime) * activeVid.clip.speed + activeVid.clip.trimStart;
             if (videoEl.playbackRate !== activeVid.clip.speed) videoEl.playbackRate = activeVid.clip.speed;
@@ -202,7 +207,7 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
             audioGain.gain.value =
               activeAud.muted || activeAud.clip.muted
                 ? 0
-                : Math.max(0, Math.min(1, activeAud.clip.volume ?? 1));
+                : Math.max(0, Math.min(2, activeAud.clip.volume ?? 1));
             if (audioEl.src !== activeAud.clip.sourceUrl) audioEl.src = activeAud.clip.sourceUrl;
             const target = (t - activeAud.clip.startTime) * activeAud.clip.speed + activeAud.clip.trimStart;
             if (audioEl.playbackRate !== activeAud.clip.speed) audioEl.playbackRate = activeAud.clip.speed;
@@ -218,6 +223,11 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
             .filter((tr) => tr.type === 'subtitle' && !tr.muted)
             .flatMap((tr) => tr.clips.filter((c) => t >= c.startTime && t < c.startTime + c.duration));
           renderSubtitles(subCanvas, subs);
+
+          const freeTexts = project.tracks
+            .filter((tr) => tr.type === 'text' && !tr.muted)
+            .flatMap((tr) => tr.clips.filter((c) => c.freeText && t >= c.startTime && t < c.startTime + c.duration));
+          renderFreeTexts(textCanvas, freeTexts);
 
           if (compCtx) {
             compCtx.globalAlpha = 1;
@@ -248,6 +258,7 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
             }
             compCtx.globalAlpha = 1;
             compCtx.drawImage(subCanvas, 0, 0, width, height);
+            compCtx.drawImage(textCanvas, 0, 0, width, height);
           }
           requestAnimationFrame(step);
         } catch (err) {

@@ -1,8 +1,21 @@
-export type TrackType = 'video' | 'audio' | 'subtitle';
+export type TrackType = 'video' | 'audio' | 'subtitle' | 'text';
 
 export type AspectRatio = '9:16' | '16:9' | '1:1';
 
 export type TransitionType = 'none' | 'fade' | 'crossfade' | 'slide-left' | 'slide-right';
+
+export type TextOverlayStyle = 'default' | 'meme' | 'box' | 'neon';
+
+export interface FreeTextOverlay {
+  text: string;
+  style: TextOverlayStyle;
+  fontSize: number;
+  color: string;
+  strokeColor: string;
+  backgroundColor: string;
+  x: number;
+  y: number;
+}
 
 export interface ClipTransition {
   type: TransitionType;
@@ -65,6 +78,7 @@ export interface Clip {
   transitionIn?: ClipTransition;
   subtitleText?: string;
   subtitle?: Subtitle;
+  freeText?: FreeTextOverlay;
 }
 
 export interface Track {

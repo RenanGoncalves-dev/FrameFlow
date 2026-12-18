@@ -45,6 +45,7 @@ export const DEFAULT_PROJECT: Project = {
   tracks: [
     { id: 'track-video-1', type: 'video', clips: [], muted: false, locked: false },
     { id: 'track-audio-1', type: 'audio', clips: [], muted: false, locked: false },
+    { id: 'track-text-1', type: 'text', clips: [], muted: false, locked: false },
     { id: 'track-subtitle-1', type: 'subtitle', clips: [], muted: false, locked: false },
   ],
 };
@@ -174,9 +175,24 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
         future: [],
         project: { ...project, aspectRatio: action.aspectRatio, resolution: ASPECT_RESOLUTIONS[action.aspectRatio] },
       };
-    case 'RESTORE_PROJECT':
+    case 'RESTORE_PROJECT': {
       revokeUnusedBlobUrls(project.tracks, action.project.tracks);
-      return { project: action.project, currentTime: 0, selectedClipId: null, isPlaying: false, past: [], future: [] };
+      const hasTextTrack = action.project.tracks.some((t) => t.type === 'text');
+      const restoredTracks = hasTextTrack
+        ? action.project.tracks
+        : [
+            ...action.project.tracks,
+            { id: 'track-text-1', type: 'text' as const, clips: [], muted: false, locked: false },
+          ];
+      return {
+        project: { ...action.project, tracks: restoredTracks },
+        currentTime: 0,
+        selectedClipId: null,
+        isPlaying: false,
+        past: [],
+        future: [],
+      };
+    }
     case 'RESET_PROJECT':
       revokeUnusedBlobUrls(project.tracks, []);
       return { project: DEFAULT_PROJECT, currentTime: 0, selectedClipId: null, isPlaying: false, past: [], future: [] };

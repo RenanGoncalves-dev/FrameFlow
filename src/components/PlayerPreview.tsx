@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPreviewRenderer, type PreviewRenderer } from '../engine/previewRenderer';
 import { renderSubtitles } from '../engine/subtitleRenderer';
 import { evaluateTransition, findNextClip } from '../engine/transitions';
 import { useTimelineStore } from '../state/useTimelineStore';
-import type { AspectRatio, Clip, Track } from '../types/timeline';
+import type { AspectRatio, Clip, ColorAdjust, Track } from '../types/timeline';
 
 const PREVIEW_DIMS: Record<AspectRatio, { width: number; height: number; aspectClass: string }> = {
   '9:16': { width: 540, height: 960, aspectClass: 'aspect-[9/16]' },
@@ -61,12 +61,69 @@ function findActiveSubtitles(tracks: Track[], time: number): Clip[] {
   return subs;
 }
 
+function findActiveFreeTexts(tracks: Track[], time: number): Clip[] {
+  const texts: Clip[] = [];
+  for (const track of tracks) {
+    if (track.type !== 'text' || track.muted) continue;
+    for (const clip of track.clips) {
+      if (clip.freeText && time >= clip.startTime && time < clip.startTime + clip.duration) {
+        texts.push(clip);
+      }
+    }
+  }
+  return texts;
+}
+
 function clipRequiresWebGL(clip: Clip | undefined): boolean {
   if (!clip) return false;
-  if (clip.stabilized || clip.chromaKey?.enabled || clip.keyframes.length > 0) return true;
-  const c = clip.colorAdjust;
-  if (!c) return false;
-  return c.brightness !== 0 || c.contrast !== 1 || c.saturation !== 1 || c.temperature !== 0;
+  return Boolean(clip.stabilized || clip.chromaKey?.enabled || clip.keyframes.length > 0);
+}
+
+function buildCssFilter(color?: ColorAdjust): string | undefined {
+  if (!color) return undefined;
+  const b = Math.max(0.2, 1 + color.brightness);
+  const c = Math.max(0.2, color.contrast);
+  const s = Math.max(0, color.saturation);
+  const temp = color.temperature ?? 0;
+  const parts: string[] = [];
+  if (Math.abs(b - 1) > 0.01) parts.push(`brightness(${b.toFixed(2)})`);
+  if (Math.abs(c - 1) > 0.01) parts.push(`contrast(${c.toFixed(2)})`);
+  if (Math.abs(s - 1) > 0.01) parts.push(`saturate(${s.toFixed(2)})`);
+  if (temp > 0.02) parts.push(`sepia(${(temp * 0.6).toFixed(2)})`);
+  if (temp < -0.02) parts.push(`hue-rotate(${Math.round(temp * 35)}deg)`);
+  return parts.length > 0 ? parts.join(' ') : undefined;
+}
+
+const GAIN_MAP = new WeakMap<HTMLMediaElement, { ctx: AudioContext; gain: GainNode }>();
+
+function applyMediaVolume(el: HTMLMediaElement, rawVolume: number | undefined, muted: boolean): void {
+  const vol = Math.max(0, Math.min(2, rawVolume ?? 1));
+  el.muted = muted || vol === 0;
+  if (muted || vol === 0) return;
+
+  const existing = GAIN_MAP.get(el);
+  if (vol <= 1 && !existing) {
+    el.volume = vol;
+    return;
+  }
+
+  try {
+    if (existing) {
+      el.volume = 1;
+      if (existing.ctx.state === 'suspended') void existing.ctx.resume().catch(() => {});
+      existing.gain.gain.value = vol;
+      return;
+    }
+    const ctx = new AudioContext();
+    const src = ctx.createMediaElementSource(el);
+    const gain = ctx.createGain();
+    gain.gain.value = vol;
+    src.connect(gain).connect(ctx.destination);
+    GAIN_MAP.set(el, { ctx, gain });
+    el.volume = 1;
+  } catch {
+    el.volume = Math.min(1, vol);
+  }
 }
 
 function subtitleSignature(subs: Clip[]): string {
@@ -81,6 +138,9 @@ export function PlayerPreview() {
     project,
     currentTime,
     isPlaying,
+    selectedClipId,
+    selectClip,
+    updateClip,
     setCurrentTime,
     publishLiveTime,
     getLiveTime,
@@ -92,6 +152,8 @@ export function PlayerPreview() {
   const videoRef = useRef<VideoWithRVFC | null>(null);
   const prevVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioTrackRef = useRef<HTMLAudioElement | null>(null);
+  const stageBoxRef = useRef<HTMLDivElement | null>(null);
+  const dragTextRef = useRef<{ clipId: string } | null>(null);
   const incomingLayerRef = useRef<HTMLDivElement | null>(null);
   const outgoingLayerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -106,7 +168,13 @@ export function PlayerPreview() {
     [project.tracks, currentTime],
   );
 
+  const activeFreeTexts = useMemo(
+    () => findActiveFreeTexts(project.tracks, currentTime),
+    [project.tracks, currentTime],
+  );
+
   const useWebGLPreview = clipRequiresWebGL(activeVideo?.clip);
+  const videoCssFilter = useWebGLPreview ? undefined : buildCssFilter(activeVideo?.clip.colorAdjust);
 
   const syncSubtitlesAt = useCallback(
     (time: number, force = false) => {
@@ -211,8 +279,11 @@ export function PlayerPreview() {
         audioEl.setAttribute('data-clip-id', clip.id);
         audioEl.src = clip.sourceUrl;
       }
-      audioEl.muted = muted || Boolean(clip.muted);
-      audioEl.volume = Math.max(0, Math.min(1, clip.volume ?? 1));
+      applyMediaVolume(
+        audioEl,
+        clip.volume,
+        muted || Boolean(clip.muted),
+      );
       if (audioEl.playbackRate !== clip.speed) {
         audioEl.playbackRate = clip.speed;
       }
@@ -248,6 +319,11 @@ export function PlayerPreview() {
     if (video.playbackRate !== clip.speed) {
       video.playbackRate = clip.speed;
     }
+    applyMediaVolume(
+      video,
+      clip.volume,
+      activeVideo.muted || Boolean(clip.muted || clip.audioDetached),
+    );
     if (!video.paused) {
       video.pause();
     }
@@ -456,6 +532,26 @@ export function PlayerPreview() {
     setPlaying(!isPlaying);
   };
 
+  const handleTextPointerDown = (e: ReactPointerEvent<HTMLDivElement>, clip: Clip) => {
+    e.stopPropagation();
+    selectClip(clip.id);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragTextRef.current = { clipId: clip.id };
+  };
+
+  const handleTextPointerMove = (e: ReactPointerEvent<HTMLDivElement>, clip: Clip) => {
+    if (dragTextRef.current?.clipId !== clip.id || !stageBoxRef.current || !clip.freeText) return;
+    const rect = stageBoxRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = Math.max(0.08, Math.min(0.92, (e.clientX - rect.left) / rect.width));
+    const ny = Math.max(0.08, Math.min(0.92, (e.clientY - rect.top) / rect.height));
+    updateClip(clip.id, { freeText: { ...clip.freeText, x: nx, y: ny } });
+  };
+
+  const handleTextPointerUp = () => {
+    dragTextRef.current = null;
+  };
+
   return (
     <section className="flex min-h-0 flex-1 flex-col items-center justify-between gap-1.5 overflow-hidden bg-[#0f0f11] px-2 py-1.5 sm:gap-2 sm:py-2">
       <div className="flex shrink-0 items-center gap-0.5 rounded border border-white/[0.08] bg-[#16161a] p-0.5 text-[11px]">
@@ -476,7 +572,10 @@ export function PlayerPreview() {
       </div>
 
       <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
-        <div className={`relative flex ${dims.aspectClass} h-full max-h-full max-w-full items-center justify-center overflow-hidden rounded border border-white/[0.08] bg-black`}>
+        <div
+          ref={stageBoxRef}
+          className={`relative flex ${dims.aspectClass} h-full max-h-full max-w-full items-center justify-center overflow-hidden rounded border border-white/[0.08] bg-black`}
+        >
           <div ref={outgoingLayerRef} className="pointer-events-none absolute inset-0 h-full w-full opacity-0">
             <video
               ref={prevVideoRef}
@@ -495,6 +594,7 @@ export function PlayerPreview() {
                 playsInline
                 preload="auto"
                 muted={activeVideo.muted || Boolean(activeVideo.clip.muted || activeVideo.clip.audioDetached)}
+                style={videoCssFilter ? { filter: videoCssFilter } : undefined}
                 onLoadedData={handleVideoFrameReady}
                 onCanPlay={handleVideoFrameReady}
                 onSeeked={handleVideoFrameReady}
@@ -524,6 +624,39 @@ export function PlayerPreview() {
             height={dims.height}
             className="pointer-events-none absolute inset-0 h-full w-full object-contain"
           />
+          {activeFreeTexts.map((clip) => {
+            const ft = clip.freeText!;
+            const isSel = clip.id === selectedClipId;
+            return (
+              <div
+                key={clip.id}
+                onPointerDown={(e) => handleTextPointerDown(e, clip)}
+                onPointerMove={(e) => handleTextPointerMove(e, clip)}
+                onPointerUp={handleTextPointerUp}
+                onPointerCancel={handleTextPointerUp}
+                style={{
+                  left: `${ft.x * 100}%`,
+                  top: `${ft.y * 100}%`,
+                  transform: 'translate(-50%, -50%)',
+                  color: ft.color,
+                  fontSize: `${Math.max(12, Math.round(ft.fontSize * 0.55))}px`,
+                  fontFamily: ft.style === 'meme' ? 'Impact, "Arial Black", sans-serif' : 'system-ui, sans-serif',
+                  backgroundColor: ft.style === 'box' ? (ft.backgroundColor === 'transparent' ? '#ef4444' : ft.backgroundColor) : 'transparent',
+                  textShadow:
+                    ft.style === 'neon'
+                      ? `0 0 10px ${ft.strokeColor}`
+                      : ft.style === 'meme' || ft.style === 'default'
+                        ? `-1.5px -1.5px 0 ${ft.strokeColor}, 1.5px -1.5px 0 ${ft.strokeColor}, -1.5px 1.5px 0 ${ft.strokeColor}, 1.5px 1.5px 0 ${ft.strokeColor}`
+                        : undefined,
+                }}
+                className={`absolute z-20 max-w-[88%] cursor-move touch-none select-none rounded px-2 py-0.5 text-center font-extrabold leading-tight ${
+                  ft.style === 'meme' ? 'uppercase' : ''
+                } ${isSel ? 'ring-1 ring-[#3b82f6]' : ''}`}
+              >
+                {ft.text}
+              </div>
+            );
+          })}
           {!activeVideo && (
             <span className="pointer-events-none absolute px-4 text-center text-[11px] text-neutral-500">
               Importe uma mídia na barra inferior

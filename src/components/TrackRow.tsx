@@ -17,13 +17,15 @@ interface TrackRowProps {
 const TRACK_COLORS: Record<Track['type'], string> = {
   video: 'bg-[#1f2937] border-[#3b82f6]/50',
   audio: 'bg-[#162822] border-emerald-500/40',
+  text: 'bg-[#2a1f33] border-purple-500/40',
   subtitle: 'bg-[#292218] border-amber-500/40',
 };
 
 const TRACK_LABELS: Record<Track['type'], string> = {
   video: 'VID',
   audio: 'AUD',
-  subtitle: 'TXT',
+  text: 'TXT',
+  subtitle: 'SUB',
 };
 
 export function TrackRow({
@@ -116,9 +118,17 @@ export function TrackRow({
                   <AudioWaveform clipId={clip.id} sourceUrl={clip.sourceUrl} width={width} />
                 )}
                 <span className="relative z-10 truncate font-mono text-[10px]">
-                  {clip.subtitleText ?? `${clip.duration.toFixed(1)}s (${clip.speed}x)`}
+                  {clip.freeText?.text ?? clip.subtitleText ?? `${clip.duration.toFixed(1)}s (${clip.speed}x)`}
                 </span>
-                {track.type === 'subtitle' && !track.locked && (
+                {(track.type === 'video' || track.type === 'audio') &&
+                  (clip.muted || clip.audioDetached || (clip.volume ?? 1) !== 1) && (
+                    <span className="relative z-10 ml-1.5 shrink-0 rounded bg-black/40 px-1 py-0.5 font-mono text-[9px] text-neutral-200">
+                      {clip.muted || clip.audioDetached || (clip.volume ?? 1) === 0
+                        ? '🔇'
+                        : `${Math.round((clip.volume ?? 1) * 100)}%`}
+                    </span>
+                  )}
+                {(track.type === 'subtitle' || track.type === 'text') && !track.locked && (
                   <span
                     onPointerDown={(e) => startDrag(e, clip, 'resize')}
                     onPointerMove={onMoveDrag}

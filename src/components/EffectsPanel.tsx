@@ -12,7 +12,7 @@ const DEFAULT_CK = { enabled: false, color: '#00ff00', similarity: 0.28, smoothn
 export function EffectsPanel({ clip, onClose }: EffectsPanelProps) {
   const { currentTime, updateClip } = useTimelineStore();
   const ck = clip.chromaKey ?? DEFAULT_CK;
-  const color = clip.colorAdjust ?? COLOR_PRESETS.Neutro;
+  const color = clip.colorAdjust ?? COLOR_PRESETS.Original;
   const localTime = Math.max(0, Math.min(clip.duration, currentTime - clip.startTime));
 
   const updateChroma = (patch: Partial<typeof ck>) => {
@@ -39,7 +39,7 @@ export function EffectsPanel({ clip, onClose }: EffectsPanelProps) {
     >
       <div className="w-full max-h-[75dvh] overflow-y-auto rounded-t-xl border-t border-white/[0.08] bg-[#16161a] px-3 pt-3 pb-[max(1.25rem,var(--safe-bottom))] text-xs md:max-h-[36dvh] md:rounded-none md:pb-3">
         <div className="mb-2.5 flex items-center justify-between">
-          <span className="font-semibold text-neutral-100">Visual &amp; Cor</span>
+          <span className="font-semibold text-neutral-100">Filtros &amp; Ajustes</span>
           <button
             type="button"
             onClick={onClose}
@@ -66,7 +66,7 @@ export function EffectsPanel({ clip, onClose }: EffectsPanelProps) {
           ))}
         </div>
 
-      <div className="mb-3 grid grid-cols-3 gap-2">
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <label className="flex flex-col gap-1 text-neutral-400">
           Brilho
           <input
@@ -98,6 +98,17 @@ export function EffectsPanel({ clip, onClose }: EffectsPanelProps) {
             step={0.05}
             value={color.saturation}
             onChange={(e) => updateColor({ saturation: Number(e.target.value) })}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-neutral-400">
+          Temperatura
+          <input
+            type="range"
+            min={-0.5}
+            max={0.5}
+            step={0.02}
+            value={color.temperature}
+            onChange={(e) => updateColor({ temperature: Number(e.target.value) })}
           />
         </label>
       </div>

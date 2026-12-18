@@ -72,6 +72,7 @@ export function exportTimelineAsTemplate(project: Project, templateName: string)
       }
       continue;
     }
+    if (track.type !== 'video' && track.type !== 'audio') continue;
     for (const clip of track.clips) {
       slots.push({
         trackType: track.type,

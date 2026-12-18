@@ -154,7 +154,7 @@ export function createPreviewRenderer(canvas: HTMLCanvasElement): PreviewRendere
           offY -= stabY;
         }
 
-        const color = clip.colorAdjust ?? COLOR_PRESETS.Neutro;
+        const color = clip.colorAdjust ?? COLOR_PRESETS.Original;
         const ck = clip.chromaKey;
         const [cr, cg, cb] = hexToRgb(ck?.color ?? '#00ff00');
         const va = (video.videoWidth || canvas.width) / Math.max(1, video.videoHeight || canvas.height);

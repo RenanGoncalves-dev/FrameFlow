@@ -1,10 +1,11 @@
 import type { ColorAdjust } from '../types/timeline';
 
 export const COLOR_PRESETS: Record<string, ColorAdjust> = {
-  Neutro: { brightness: 0, contrast: 1, saturation: 1, temperature: 0, preset: 'Neutro' },
-  Cinema: { brightness: -0.04, contrast: 1.2, saturation: 0.85, temperature: -0.08, preset: 'Cinema' },
-  Quente: { brightness: 0.03, contrast: 1.08, saturation: 1.15, temperature: 0.16, preset: 'Quente' },
+  Original: { brightness: 0, contrast: 1, saturation: 1, temperature: 0, preset: 'Original' },
   'P&B': { brightness: 0, contrast: 1.25, saturation: 0, temperature: 0, preset: 'P&B' },
+  'Cinema/Frio': { brightness: -0.04, contrast: 1.2, saturation: 0.85, temperature: -0.15, preset: 'Cinema/Frio' },
+  'Quente/Vintage': { brightness: 0.04, contrast: 1.08, saturation: 1.15, temperature: 0.2, preset: 'Quente/Vintage' },
+  'Vívido': { brightness: 0.03, contrast: 1.15, saturation: 1.45, temperature: 0.05, preset: 'Vívido' },
 };
 
 export const VERT_SRC = `
