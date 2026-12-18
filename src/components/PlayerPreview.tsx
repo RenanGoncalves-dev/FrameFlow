@@ -338,6 +338,26 @@ export function PlayerPreview() {
     syncSubtitlesAt(currentTime, false);
   }, [isPlaying, currentTime, activeVideo, useWebGLPreview, applyTransitionVisuals, syncSubtitlesAt]);
 
+  const activeSourceUrl = activeVideo?.clip.sourceUrl ?? '';
+
+  // Keep a single persistent <video> element and update src only when sourceUrl changes
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const currentSrcAttr = video.getAttribute('data-source-url') ?? '';
+    if (currentSrcAttr === activeSourceUrl) return;
+    if (!activeSourceUrl) {
+      video.pause();
+      video.removeAttribute('src');
+      video.removeAttribute('data-source-url');
+      video.load();
+      return;
+    }
+    console.log('[PlayerPreview] Updating video src:', activeSourceUrl);
+    video.setAttribute('data-source-url', activeSourceUrl);
+    video.src = activeSourceUrl;
+  }, [activeSourceUrl]);
+
   // Ensure newly mounted/switched clip starts playing when isPlaying is true
   useEffect(() => {
     if (!isPlaying || !activeVideo) return;
@@ -585,28 +605,43 @@ export function PlayerPreview() {
               className="h-full w-full object-contain"
             />
           </div>
-          <div ref={incomingLayerRef} className="relative h-full w-full">
-            {activeVideo && (
-              <video
-                key={activeVideo.clip.id}
-                ref={videoRef}
-                src={activeVideo.clip.sourceUrl}
-                playsInline
-                preload="auto"
-                muted={activeVideo.muted || Boolean(activeVideo.clip.muted || activeVideo.clip.audioDetached)}
-                style={videoCssFilter ? { filter: videoCssFilter } : undefined}
-                onLoadedData={handleVideoFrameReady}
-                onCanPlay={handleVideoFrameReady}
-                onSeeked={handleVideoFrameReady}
-                onEnded={handleVideoEnded}
-                onError={(e) => console.error('[PlayerPreview] Video playback error:', e.currentTarget.error)}
-                className={
-                  useWebGLPreview
+          <div ref={incomingLayerRef} className="relative h-full w-full bg-black">
+            <video
+              ref={videoRef}
+              playsInline
+              preload="auto"
+              muted={!activeVideo || activeVideo.muted || Boolean(activeVideo.clip.muted || activeVideo.clip.audioDetached)}
+              style={{
+                backgroundColor: '#000000',
+                ...(videoCssFilter ? { filter: videoCssFilter } : {}),
+              }}
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget;
+                console.log('[PlayerPreview] onLoadedMetadata:', {
+                  duration: v.duration,
+                  width: v.videoWidth,
+                  height: v.videoHeight,
+                });
+              }}
+              onLoadedData={handleVideoFrameReady}
+              onCanPlay={(e) => {
+                console.log('[PlayerPreview] onCanPlay:', { readyState: e.currentTarget.readyState });
+                handleVideoFrameReady();
+              }}
+              onSeeked={handleVideoFrameReady}
+              onEnded={handleVideoEnded}
+              onError={(e) => {
+                const v = e.currentTarget;
+                console.error('[PlayerPreview] Video playback error:', v.error, v.currentSrc);
+              }}
+              className={
+                !activeVideo
+                  ? 'pointer-events-none h-full w-full object-contain opacity-0'
+                  : useWebGLPreview
                     ? 'pointer-events-none absolute inset-0 h-full w-full object-contain opacity-0'
                     : 'h-full w-full object-contain'
-                }
-              />
-            )}
+              }
+            />
             <canvas
               ref={canvasRef}
               width={dims.width}

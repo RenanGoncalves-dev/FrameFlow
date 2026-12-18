@@ -1,5 +1,7 @@
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ensureMediaPermission } from '../engine/androidPermissions';
+import { isTauriDesktop } from '../engine/urlDownloader';
 import { useTimelineStore } from '../state/useTimelineStore';
 import { AudioLibraryModal } from './AudioLibraryModal';
 import { EffectsPanel } from './EffectsPanel';
@@ -49,8 +51,63 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
       project.tracks.some((t) => t.type === 'video' && !t.locked && t.clips.some((c) => c.id === selectedClip.id)),
   );
 
+  const probeAndAddVideoUrl = (sourceUrl: string, label: string, revokeOnFail = false) => {
+    const targetTrack = project.tracks.find((t) => t.type === 'video' && !t.locked);
+    if (!targetTrack) {
+      if (revokeOnFail) URL.revokeObjectURL(sourceUrl);
+      setImportError('A trilha de vídeo está bloqueada.');
+      return;
+    }
+
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.src = sourceUrl;
+
+    probe.onloadedmetadata = () => {
+      const duration = Number.isFinite(probe.duration) && probe.duration > 0 ? probe.duration : 5;
+      console.log('[Toolbar] Video metadata loaded:', { label, sourceUrl, duration, width: probe.videoWidth, height: probe.videoHeight });
+      const trackEnd = targetTrack.clips.reduce(
+        (max, clip) => Math.max(max, clip.startTime + clip.duration),
+        0,
+      );
+      addClip(targetTrack.id, {
+        sourceUrl,
+        startTime: trackEnd,
+        duration,
+        trimStart: 0,
+        speed: 1,
+        keyframes: [],
+      });
+    };
+
+    probe.onerror = () => {
+      console.error('[Toolbar] Failed to load video metadata:', { label, sourceUrl, error: probe.error });
+      if (revokeOnFail) URL.revokeObjectURL(sourceUrl);
+      setImportError('Não foi possível carregar este vídeo. Verifique o formato.');
+    };
+  };
+
   const handleOpenVideoPicker = async () => {
     setImportError(null);
+    if (isTauriDesktop()) {
+      try {
+        const selected = await invoke<string | string[] | null>('plugin:dialog|open', {
+          options: {
+            multiple: false,
+            title: 'Importar vídeo',
+            filters: [{ name: 'Vídeos', extensions: ['mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v'] }],
+          },
+        });
+        const filePath = Array.isArray(selected) ? selected[0] : selected;
+        if (!filePath) return;
+        const assetUrl = convertFileSrc(filePath);
+        console.log('[Toolbar][Desktop] Video selected via Tauri dialog:', { filePath, assetUrl });
+        probeAndAddVideoUrl(assetUrl, filePath, false);
+        return;
+      } catch (err) {
+        console.warn('[Toolbar][Desktop] Tauri dialog failed, falling back to file input:', err);
+      }
+    }
     await ensureMediaPermission();
     fileInputRef.current?.click();
   };
@@ -60,41 +117,10 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
     e.target.value = '';
     if (!file) return;
 
-    const targetTrack = project.tracks.find((t) => t.type === 'video' && !t.locked);
-    if (!targetTrack) {
-      setImportError('A trilha de vídeo está bloqueada.');
-      return;
-    }
-
     try {
-      console.info('[Toolbar] Loading video file:', file.name, file.type, file.size);
+      console.log('[Toolbar] Loading video file:', { name: file.name, type: file.type, size: file.size });
       const objectUrl = URL.createObjectURL(file);
-      const probe = document.createElement('video');
-      probe.preload = 'metadata';
-      probe.src = objectUrl;
-
-      probe.onloadedmetadata = () => {
-        const duration = Number.isFinite(probe.duration) && probe.duration > 0 ? probe.duration : 5;
-        console.info('[Toolbar] Video metadata loaded, duration:', duration);
-        const trackEnd = targetTrack.clips.reduce(
-          (max, clip) => Math.max(max, clip.startTime + clip.duration),
-          0,
-        );
-        addClip(targetTrack.id, {
-          sourceUrl: objectUrl,
-          startTime: trackEnd,
-          duration,
-          trimStart: 0,
-          speed: 1,
-          keyframes: [],
-        });
-      };
-
-      probe.onerror = () => {
-        console.error('[Toolbar] Failed to load video metadata:', file.name, file.type);
-        URL.revokeObjectURL(objectUrl);
-        setImportError('Não foi possível carregar este vídeo. Verifique o formato.');
-      };
+      probeAndAddVideoUrl(objectUrl, file.name, true);
     } catch (err) {
       console.error('[Toolbar] Video import error:', err);
       setImportError('Erro inesperado ao importar o vídeo.');
