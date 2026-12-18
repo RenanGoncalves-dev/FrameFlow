@@ -62,15 +62,15 @@ export function TrackRow({
   };
 
   return (
-    <div className="flex h-14 items-center border-b border-neutral-800">
-      <div className="sticky left-0 z-10 flex h-full w-24 shrink-0 items-center justify-between border-r border-neutral-800 bg-neutral-900 px-1.5">
+    <div className="flex h-12 items-center border-b border-neutral-800 sm:h-14">
+      <div className="sticky left-0 z-10 flex h-full w-20 shrink-0 items-center justify-between border-r border-neutral-800 bg-neutral-900 px-1.5 sm:w-24">
         <span className="text-[11px] font-semibold text-neutral-300">{TRACK_LABELS[track.type]}</span>
         <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => onToggleMute(track.id)}
             aria-label="Silenciar trilha"
-            className={`flex min-h-[44px] min-w-[28px] items-center justify-center rounded text-[10px] font-bold ${
+            className={`flex min-h-[38px] min-w-[26px] items-center justify-center rounded text-[10px] font-bold sm:min-h-[44px] sm:min-w-[28px] ${
               track.muted ? 'text-rose-400' : 'text-neutral-400'
             }`}
           >
@@ -80,7 +80,7 @@ export function TrackRow({
             type="button"
             onClick={() => onToggleLock(track.id)}
             aria-label="Bloquear trilha"
-            className={`flex min-h-[44px] min-w-[28px] items-center justify-center rounded text-[10px] font-bold ${
+            className={`flex min-h-[38px] min-w-[26px] items-center justify-center rounded text-[10px] font-bold sm:min-h-[44px] sm:min-w-[28px] ${
               track.locked ? 'text-amber-400' : 'text-neutral-400'
             }`}
           >
@@ -93,7 +93,7 @@ export function TrackRow({
         {track.clips.map((clip) => {
           const isSelected = clip.id === selectedClipId;
           const left = clip.startTime * pxPerSecond;
-          const width = Math.max(32, clip.duration * pxPerSecond);
+          const width = Math.max(36, clip.duration * pxPerSecond);
 
           return (
             <div
@@ -105,7 +105,7 @@ export function TrackRow({
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
               style={{ left: `${left}px`, width: `${width}px` }}
-              className={`absolute top-1.5 bottom-1.5 flex min-h-[44px] touch-none select-none items-center overflow-hidden rounded-md border pl-2 pr-3 text-left text-[11px] font-medium text-white ${
+              className={`absolute top-1 bottom-1 flex min-h-[40px] touch-none select-none items-center overflow-hidden rounded-md border pl-2 pr-3 text-left text-[11px] font-medium text-white sm:top-1.5 sm:bottom-1.5 sm:min-h-[44px] ${
                 TRACK_COLORS[track.type]
               } ${isSelected ? 'ring-2 ring-white' : 'opacity-90'}`}
             >
@@ -120,7 +120,7 @@ export function TrackRow({
                   onPointerDown={(e) => startDrag(e, clip, 'resize')}
                   onPointerMove={onMoveDrag}
                   onPointerUp={endDrag}
-                  className="absolute top-0 right-0 bottom-0 w-3 cursor-ew-resize bg-white/25"
+                  className="absolute top-0 right-0 bottom-0 w-5 cursor-ew-resize bg-white/25 sm:w-3"
                 />
               )}
             </div>

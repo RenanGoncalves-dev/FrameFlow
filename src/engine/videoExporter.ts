@@ -36,17 +36,24 @@ function pickMimeType(): { mimeType: string; ext: string } {
 }
 
 function assembleInWorker(chunks: Blob[], mimeType: string): Promise<Blob> {
+  const safeType = mimeType || 'video/webm';
   return new Promise((resolve) => {
-    const worker = new Worker(new URL('./exportWorker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (e: MessageEvent<ExportWorkerResponse>) => {
-      worker.terminate();
-      resolve(e.data.blob);
-    };
-    worker.onerror = () => {
-      worker.terminate();
-      resolve(new Blob(chunks, { type: mimeType || 'video/webm' }));
-    };
-    worker.postMessage({ type: 'ASSEMBLE', chunks, mimeType: mimeType || 'video/webm' });
+    try {
+      const worker = new Worker(new URL('./exportWorker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (e: MessageEvent<ExportWorkerResponse>) => {
+        worker.terminate();
+        resolve(e.data.blob);
+      };
+      worker.onerror = (err) => {
+        console.error('[exportWorker] Error assembling video:', err);
+        worker.terminate();
+        resolve(new Blob(chunks, { type: safeType }));
+      };
+      worker.postMessage({ type: 'ASSEMBLE', chunks, mimeType: safeType });
+    } catch (err) {
+      console.error('[exportWorker] Failed to initialize worker, assembling on fallback:', err);
+      resolve(new Blob(chunks, { type: safeType }));
+    }
   });
 }
 
@@ -61,12 +68,19 @@ function findActiveClip(project: Project, type: 'video' | 'audio', time: number)
 
 export async function exportTimeline({ project, resolution, onProgress }: ExportOptions): Promise<ExportResult> {
   if (project.duration <= 0) throw new Error('Timeline vazia');
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('Gravação de vídeo (MediaRecorder) não suportada neste ambiente.');
+  }
+
   const { width, height } = RESOLUTIONS[project.aspectRatio ?? '9:16'][resolution];
   const { mimeType, ext } = pickMimeType();
 
   const compositeCanvas = document.createElement('canvas');
   compositeCanvas.width = width;
   compositeCanvas.height = height;
+  if (typeof compositeCanvas.captureStream !== 'function') {
+    throw new Error('Captura de canvas (captureStream) não suportada neste ambiente.');
+  }
   const compCtx = compositeCanvas.getContext('2d');
 
   const glCanvas = document.createElement('canvas');
@@ -113,7 +127,7 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
     audioEl.load();
     combinedStream.getTracks().forEach((t) => t.stop());
     renderer.dispose();
-    void audioCtx.close();
+    void audioCtx.close().catch(() => {});
   };
 
   try {
@@ -121,62 +135,87 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
     recorder.start(200);
     const startPerf = performance.now();
 
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
+      recorder.onerror = (ev) => {
+        console.error('[videoExporter] MediaRecorder error:', ev);
+        reject(new Error('Erro no gravador de vídeo durante a exportação.'));
+      };
+
       const step = () => {
-        const t = (performance.now() - startPerf) / 1000;
-        if (t >= project.duration) {
-          onProgress(100);
-          resolve();
-          return;
-        }
-        onProgress(Math.min(99, Math.round((t / project.duration) * 100)));
+        try {
+          const t = (performance.now() - startPerf) / 1000;
+          if (t >= project.duration) {
+            onProgress(100);
+            resolve();
+            return;
+          }
+          onProgress(Math.min(99, Math.round((t / project.duration) * 100)));
 
-        const activeVid = findActiveClip(project, 'video', t);
-        if (activeVid) {
-          if (videoEl.src !== activeVid.clip.sourceUrl) videoEl.src = activeVid.clip.sourceUrl;
-          const target = (t - activeVid.clip.startTime) * activeVid.clip.speed + activeVid.clip.trimStart;
-          if (videoEl.playbackRate !== activeVid.clip.speed) videoEl.playbackRate = activeVid.clip.speed;
-          if (Math.abs(videoEl.currentTime - target) > 0.2) videoEl.currentTime = Math.max(0, target);
-          if (videoEl.paused) void videoEl.play().catch(() => {});
-          renderer.renderFrame(videoEl, activeVid.clip, t - activeVid.clip.startTime);
-        } else {
-          if (!videoEl.paused) videoEl.pause();
-          renderer.clear();
-        }
+          const activeVid = findActiveClip(project, 'video', t);
+          if (activeVid) {
+            if (videoEl.src !== activeVid.clip.sourceUrl) videoEl.src = activeVid.clip.sourceUrl;
+            const target = (t - activeVid.clip.startTime) * activeVid.clip.speed + activeVid.clip.trimStart;
+            if (videoEl.playbackRate !== activeVid.clip.speed) videoEl.playbackRate = activeVid.clip.speed;
+            if (videoEl.readyState >= 1 && Math.abs(videoEl.currentTime - target) > 0.2) {
+              videoEl.currentTime = Math.max(0, target);
+            }
+            if (videoEl.paused) void videoEl.play().catch(() => {});
+            renderer.renderFrame(videoEl, activeVid.clip, t - activeVid.clip.startTime);
+          } else {
+            if (!videoEl.paused) videoEl.pause();
+            renderer.clear();
+          }
 
-        const activeAud = findActiveClip(project, 'audio', t);
-        if (activeAud && activeAud.clip.sourceUrl) {
-          if (audioEl.src !== activeAud.clip.sourceUrl) audioEl.src = activeAud.clip.sourceUrl;
-          const target = (t - activeAud.clip.startTime) * activeAud.clip.speed + activeAud.clip.trimStart;
-          if (Math.abs(audioEl.currentTime - target) > 0.2) audioEl.currentTime = Math.max(0, target);
-          if (audioEl.paused) void audioEl.play().catch(() => {});
-        } else if (!audioEl.paused) {
-          audioEl.pause();
-        }
+          const activeAud = findActiveClip(project, 'audio', t);
+          if (activeAud && activeAud.clip.sourceUrl) {
+            if (audioEl.src !== activeAud.clip.sourceUrl) audioEl.src = activeAud.clip.sourceUrl;
+            const target = (t - activeAud.clip.startTime) * activeAud.clip.speed + activeAud.clip.trimStart;
+            if (audioEl.readyState >= 1 && Math.abs(audioEl.currentTime - target) > 0.2) {
+              audioEl.currentTime = Math.max(0, target);
+            }
+            if (audioEl.paused) void audioEl.play().catch(() => {});
+          } else if (!audioEl.paused) {
+            audioEl.pause();
+          }
 
-        const subs = project.tracks
-          .filter((tr) => tr.type === 'subtitle' && !tr.muted)
-          .flatMap((tr) => tr.clips.filter((c) => t >= c.startTime && t < c.startTime + c.duration));
-        renderSubtitles(subCanvas, subs);
+          const subs = project.tracks
+            .filter((tr) => tr.type === 'subtitle' && !tr.muted)
+            .flatMap((tr) => tr.clips.filter((c) => t >= c.startTime && t < c.startTime + c.duration));
+          renderSubtitles(subCanvas, subs);
 
-        if (compCtx) {
-          compCtx.clearRect(0, 0, width, height);
-          compCtx.drawImage(glCanvas, 0, 0, width, height);
-          compCtx.drawImage(subCanvas, 0, 0, width, height);
+          if (compCtx) {
+            compCtx.clearRect(0, 0, width, height);
+            compCtx.drawImage(glCanvas, 0, 0, width, height);
+            compCtx.drawImage(subCanvas, 0, 0, width, height);
+          }
+          requestAnimationFrame(step);
+        } catch (err) {
+          console.error('[videoExporter] Frame render error:', err);
+          reject(err instanceof Error ? err : new Error('Erro ao renderizar quadro de vídeo.'));
         }
-        requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
     });
 
-    const blob = await new Promise<Blob>((resolve) => {
+    const blob = await new Promise<Blob>((resolve, reject) => {
       recorder.onstop = () => {
-        void assembleInWorker(chunks, mimeType).then(resolve);
+        void assembleInWorker(chunks, mimeType).then(resolve, reject);
       };
-      recorder.stop();
+      try {
+        if (recorder.state !== 'inactive') {
+          recorder.stop();
+        } else {
+          void assembleInWorker(chunks, mimeType).then(resolve, reject);
+        }
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error('Falha ao finalizar gravação.'));
+      }
     });
 
     return { blob, filename: `frameflow-${resolution}.${ext}` };
+  } catch (err) {
+    console.error('[videoExporter] Export failed:', err);
+    throw err;
   } finally {
     cleanup();
   }

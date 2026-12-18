@@ -1,1 +1,37 @@
 @import "tailwindcss";
+
+:root {
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--android-safe-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--android-safe-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--android-safe-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--android-safe-right, 0px));
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app-safe-shell {
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100%;
+  overflow-x: hidden;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

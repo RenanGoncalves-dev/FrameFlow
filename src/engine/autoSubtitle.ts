@@ -80,7 +80,16 @@ export async function generateSubtitlesForClip(
   const audio = await extractMono16kAudio(clip);
 
   const chunks = await new Promise<SubtitleChunk[]>((resolve, reject) => {
-    const worker = new Worker(new URL('./subtitleWorker.ts', import.meta.url), { type: 'module' });
+    let worker: Worker;
+    try {
+      console.info('[autoSubtitle] Initializing subtitleWorker...');
+      worker = new Worker(new URL('./subtitleWorker.ts', import.meta.url), { type: 'module' });
+    } catch (err) {
+      console.error('[autoSubtitle] Failed to initialize subtitleWorker:', err);
+      reject(new Error('Não foi possível inicializar o worker de legendas.'));
+      return;
+    }
+
     worker.onmessage = (e: MessageEvent<SubtitleWorkerResponse>) => {
       const msg = e.data;
       if (msg.type === 'downloading') {
@@ -92,11 +101,13 @@ export async function generateSubtitlesForClip(
         onProgress({ stage: 'done', percent: 100 });
         resolve(msg.chunks);
       } else if (msg.type === 'error') {
+        console.error('[subtitleWorker] Error:', msg.message);
         worker.terminate();
         reject(new Error(msg.message));
       }
     };
-    worker.onerror = () => {
+    worker.onerror = (err) => {
+      console.error('[subtitleWorker] Uncaught worker error:', err);
       worker.terminate();
       reject(new Error('Erro inesperado no worker de transcrição.'));
     };

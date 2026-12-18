@@ -5,6 +5,8 @@ import { DEFAULT_PROJECT, revokeUnusedBlobUrls, timelineReducer, type TimelineSt
 
 export type { TimelineState };
 
+export type LiveTimeListener = (time: number) => void;
+
 export interface TimelineStoreValue extends TimelineState {
   addTrack: (trackType: TrackType) => void;
   removeTrack: (trackId: string) => void;
@@ -18,6 +20,9 @@ export interface TimelineStoreValue extends TimelineState {
   setAspectRatio: (aspectRatio: AspectRatio) => void;
   resetProject: () => void;
   setCurrentTime: (time: number) => void;
+  publishLiveTime: (time: number) => void;
+  subscribeLiveTime: (listener: LiveTimeListener) => () => void;
+  getLiveTime: () => number;
   selectClip: (clipId: string | null) => void;
   setPlaying: (isPlaying: boolean) => void;
 }
@@ -28,7 +33,16 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(timelineReducer, { project: DEFAULT_PROJECT, currentTime: 0, selectedClipId: null, isPlaying: false });
   const tracksRef = useRef(state.project.tracks);
   const hydratedRef = useRef(false);
+  const liveTimeRef = useRef(state.currentTime);
+  const liveListenersRef = useRef(new Set<LiveTimeListener>());
   tracksRef.current = state.project.tracks;
+
+  useEffect(() => {
+    liveTimeRef.current = state.currentTime;
+    for (const listener of liveListenersRef.current) {
+      listener(state.currentTime);
+    }
+  }, [state.currentTime]);
 
   useEffect(() => {
     let active = true;
@@ -44,6 +58,22 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [state.project]);
 
+  const publishLiveTime = useCallback((time: number) => {
+    liveTimeRef.current = time;
+    for (const listener of liveListenersRef.current) {
+      listener(time);
+    }
+  }, []);
+
+  const subscribeLiveTime = useCallback((listener: LiveTimeListener) => {
+    liveListenersRef.current.add(listener);
+    return () => {
+      liveListenersRef.current.delete(listener);
+    };
+  }, []);
+
+  const getLiveTime = useCallback(() => liveTimeRef.current, []);
+
   const value: TimelineStoreValue = {
     ...state,
     addTrack: useCallback((trackType: TrackType) => dispatch({ type: 'ADD_TRACK', trackType, id: crypto.randomUUID() }), []),
@@ -52,12 +82,18 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
     toggleTrackLock: useCallback((trackId: string) => dispatch({ type: 'TOGGLE_TRACK_LOCK', trackId }), []),
     addClip: useCallback((trackId: string, clip: Omit<Clip, 'id'> & { id?: string }) => dispatch({ type: 'ADD_CLIP', trackId, clip: { ...clip, id: clip.id ?? crypto.randomUUID() } }), []),
     removeClip: useCallback((clipId: string) => dispatch({ type: 'REMOVE_CLIP', clipId }), []),
-    splitClipAtCurrentTime: useCallback((clipId: string) => dispatch({ type: 'SPLIT_CLIP', clipId, splitTime: state.currentTime, newClipId: crypto.randomUUID() }), [state.currentTime]),
+    splitClipAtCurrentTime: useCallback((clipId: string) => dispatch({ type: 'SPLIT_CLIP', clipId, splitTime: liveTimeRef.current, newClipId: crypto.randomUUID() }), []),
     setClipSpeed: useCallback((clipId: string, speed: number) => dispatch({ type: 'SET_CLIP_SPEED', clipId, speed }), []),
     updateClip: useCallback((clipId: string, patch: Partial<Clip>) => dispatch({ type: 'UPDATE_CLIP', clipId, patch }), []),
     setAspectRatio: useCallback((aspectRatio: AspectRatio) => dispatch({ type: 'SET_ASPECT_RATIO', aspectRatio }), []),
     resetProject: useCallback(() => { void clearSavedProject(); dispatch({ type: 'RESET_PROJECT' }); }, []),
-    setCurrentTime: useCallback((time: number) => dispatch({ type: 'SET_CURRENT_TIME', time }), []),
+    setCurrentTime: useCallback((time: number) => {
+      liveTimeRef.current = time;
+      dispatch({ type: 'SET_CURRENT_TIME', time });
+    }, []),
+    publishLiveTime,
+    subscribeLiveTime,
+    getLiveTime,
     selectClip: useCallback((clipId: string | null) => dispatch({ type: 'SELECT_CLIP', clipId }), []),
     setPlaying: useCallback((isPlaying: boolean) => dispatch({ type: 'SET_PLAYING', isPlaying }), []),
   };

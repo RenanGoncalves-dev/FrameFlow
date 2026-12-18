@@ -84,8 +84,8 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk FrameFlow-${{ github.ref_name }}.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk FrameFlow-${{ github.ref_name }}-android.apk
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: FrameFlow-${{ github.ref_name }}.apk
+          files: FrameFlow-${{ github.ref_name }}-android.apk

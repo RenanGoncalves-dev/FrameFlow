@@ -76,7 +76,7 @@ def main() -> None:
         run("npx cap sync android")
         run("./gradlew assembleDebug", cwd=ROOT / "android")
         apk_src = ROOT / "android" / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
-        dest_apk = RELEASES_DIR / f"FrameFlow-v{new_version}.apk"
+        dest_apk = RELEASES_DIR / f"FrameFlow-v{new_version}-android.apk"
         shutil.copy2(apk_src, dest_apk)
         print(f"APK salvo em: {dest_apk}")
 

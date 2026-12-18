@@ -57,7 +57,7 @@ export function SubtitleEditor({ selectedClip, onClose }: SubtitleEditorProps) {
   };
 
   return (
-    <div className="max-h-64 overflow-y-auto border-t border-neutral-800 bg-neutral-900 px-3 py-2.5 text-xs">
+    <div className="max-h-[40dvh] overflow-y-auto border-t border-neutral-800 bg-neutral-900 px-3 py-2.5 text-xs">
       <div className="mb-2 flex items-center justify-between">
         <span className="font-semibold text-neutral-200">Editor de Legendas</span>
         <button

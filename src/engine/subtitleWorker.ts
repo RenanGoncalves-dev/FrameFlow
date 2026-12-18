@@ -69,6 +69,7 @@ self.onmessage = async (e: MessageEvent<SubtitleWorkerRequest>) => {
 
     self.postMessage({ type: 'done', chunks } satisfies SubtitleWorkerResponse);
   } catch (err) {
+    console.error('[subtitleWorker] Transcription failed:', err);
     const message = err instanceof Error ? err.message : 'Falha na transcrição local.';
     self.postMessage({ type: 'error', message } satisfies SubtitleWorkerResponse);
   }
