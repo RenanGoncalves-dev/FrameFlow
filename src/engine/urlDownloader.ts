@@ -12,12 +12,22 @@ export interface DownloadedMediaResult {
   mediaUrl: string;
 }
 
+export class DownloadError extends Error {
+  technicalDetails?: string;
+  constructor(message: string, technicalDetails?: string) {
+    super(message);
+    this.name = 'DownloadError';
+    this.technicalDetails = technicalDetails;
+  }
+}
+
 interface NativeYtDlpPayload {
   success: boolean;
   title?: string;
   filePath?: string;
   mode?: string;
   error?: string;
+  rawError?: string;
 }
 
 interface PendingCallback {
@@ -110,7 +120,9 @@ function ensureNativeCallbackHandler(): void {
     try {
       const data = (typeof rawPayload === 'string' ? JSON.parse(rawPayload) : rawPayload) as NativeYtDlpPayload;
       if (!data?.success || !data.filePath) {
-        entry.reject(new Error(toFriendlyDownloadError(data?.error || 'Falha ao baixar mídia no Android.')));
+        const raw = data?.rawError || data?.error || 'Falha ao baixar mídia no Android.';
+        console.error('[urlDownloader][Android] Native download error:', { error: data?.error, rawError: data?.rawError });
+        entry.reject(new DownloadError(toFriendlyDownloadError(data?.error || raw), raw));
         return;
       }
       entry.resolve({
@@ -119,8 +131,9 @@ function ensureNativeCallbackHandler(): void {
         mode: entry.mode,
         mediaUrl: Capacitor.convertFileSrc(data.filePath),
       });
-    } catch {
-      entry.reject(new Error('Resposta inválida da ponte nativa Android.'));
+    } catch (parseErr) {
+      console.error('[urlDownloader][Android] Invalid bridge payload:', rawPayload, parseErr);
+      entry.reject(new DownloadError('Resposta inválida da ponte nativa Android.', String(rawPayload)));
     }
   };
 }
@@ -182,7 +195,10 @@ async function downloadViaHttpApi(
       signal: controller.signal,
     });
     if (!res.ok) {
-      throw new Error(`Servidor retornou erro ${res.status}.`);
+      const textBody = await res.text().catch(() => '');
+      const detail = `HTTP ${res.status} ${res.statusText} (${endpoint}) ${textBody.slice(0, 400)}`;
+      console.error('[urlDownloader][HTTP] Request failed:', detail);
+      throw new DownloadError(`Servidor retornou erro ${res.status}.`, detail);
     }
 
     const obj = (await res.json()) as Record<string, unknown>;
@@ -194,7 +210,9 @@ async function downloadViaHttpApi(
           : '';
     if (!rawUrl) {
       const errText = typeof obj.error === 'string' ? obj.error : 'URL de mídia não retornada.';
-      throw new Error(toFriendlyDownloadError(errText));
+      const detail = `Endpoint: ${endpoint} | Payload: ${JSON.stringify(obj).slice(0, 400)}`;
+      console.error('[urlDownloader][HTTP] Missing media URL:', detail);
+      throw new DownloadError(toFriendlyDownloadError(errText), detail);
     }
 
     const resolvedUrl = rawUrl.startsWith('/') ? `${base}${rawUrl}` : rawUrl;
@@ -222,15 +240,19 @@ async function downloadViaHttpApi(
       mediaUrl: finalMediaUrl,
     };
   } catch (err) {
+    console.error('[urlDownloader][HTTP] Fetch exception:', err);
+    if (err instanceof DownloadError) throw err;
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Tempo esgotado ao aguardar o servidor de download.');
+      throw new DownloadError('Tempo esgotado ao aguardar o servidor de download.', `Timeout 45s em ${base}`);
     }
     if (err instanceof TypeError) {
-      throw new Error(
+      throw new DownloadError(
         `Backend de download indisponível em ${base}. Verifique a URL ou use o app nativo.`,
+        `Network/CORS TypeError em ${base}: ${err.message}`,
       );
     }
-    throw err instanceof Error ? new Error(toFriendlyDownloadError(err.message)) : err;
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new DownloadError(toFriendlyDownloadError(msg), msg);
   } finally {
     clearTimeout(timer);
   }
@@ -265,8 +287,10 @@ export async function downloadFromUrl(options: {
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      const [friendlyPart, rawPart] = msg.includes('|||') ? msg.split('|||', 2) : [toFriendlyDownloadError(msg), msg];
+      console.error('[urlDownloader][Tauri] download_media failed:', msg);
       if (!options.backendUrl) {
-        throw new Error(toFriendlyDownloadError(msg));
+        throw new DownloadError(friendlyPart, rawPart);
       }
     }
   }

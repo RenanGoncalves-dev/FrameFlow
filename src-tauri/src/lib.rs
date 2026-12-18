@@ -115,18 +115,22 @@ fn download_media(url: String, mode: String, cookies: Option<String>) -> Result<
         Ok(path) => Ok(path),
         Err(err) => {
             let lower = err.to_lowercase();
-            if lower.contains("precondition") || lower.contains("400") || lower.contains("sign in") {
-                eprintln!("[FrameFlow][yt-dlp] Attempting yt-dlp -U self-update...");
-                let _ = Command::new("yt-dlp").arg("-U").output();
+            if lower.contains("yt-dlp not found") {
+                Err(format!("{}|||{}", map_ytdlp_error(&err), err))
+            } else {
+                if lower.contains("precondition") || lower.contains("400") || lower.contains("sign in") {
+                    eprintln!("[FrameFlow][yt-dlp] Attempting yt-dlp -U self-update...");
+                    let _ = Command::new("yt-dlp").arg("-U").output();
+                }
+                run_ytdlp(
+                    &target,
+                    &mode,
+                    &out_template,
+                    "youtube:player_client=tv,android_vr,web",
+                    cookie_path.as_ref(),
+                )
+                .map_err(|e| format!("{}|||{}", map_ytdlp_error(&e), e))
             }
-            run_ytdlp(
-                &target,
-                &mode,
-                &out_template,
-                "youtube:player_client=tv,android_vr,web",
-                cookie_path.as_ref(),
-            )
-            .map_err(|e| map_ytdlp_error(&e))
         }
     };
 

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
+  DownloadError,
   detectPlatform,
   downloadFromUrl,
   hasAndroidDownloaderBridge,
@@ -36,6 +37,7 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
   const [status, setStatus] = useState<'idle' | 'downloading' | 'inserting' | 'done'>('idle');
   const [result, setResult] = useState<DownloadedMediaResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorDetails, setErrorDetails] = useState<string | null>(null);
 
   const hasNative = hasAndroidDownloaderBridge() || isTauriDesktop();
   const platform = detectPlatform(query);
@@ -60,6 +62,7 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
     }
 
     setError(null);
+    setErrorDetails(null);
     setResult(null);
     setStatus('downloading');
 
@@ -88,8 +91,16 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
       });
       setStatus('done');
     } catch (err) {
+      console.error('[ImportarLink] Download failed:', err);
       setStatus('idle');
       setError(err instanceof Error ? err.message : 'Falha ao importar mídia do link.');
+      setErrorDetails(
+        err instanceof DownloadError && err.technicalDetails
+          ? err.technicalDetails
+          : err instanceof Error
+            ? err.stack ?? err.message
+            : String(err),
+      );
     }
   };
 
@@ -227,7 +238,17 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
 
         {error && (
           <div className="mt-2.5 rounded border border-rose-500/30 bg-rose-950/40 px-2.5 py-2 text-[11px] text-rose-200">
-            {error}
+            <p>{error}</p>
+            {errorDetails && (
+              <details className="mt-1.5">
+                <summary className="cursor-pointer text-[10px] font-medium text-rose-300 underline">
+                  Ver detalhes técnicos
+                </summary>
+                <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded bg-black/40 p-1.5 font-mono text-[10px] text-rose-100">
+                  {errorDetails}
+                </pre>
+              </details>
+            )}
           </div>
         )}
       </div>

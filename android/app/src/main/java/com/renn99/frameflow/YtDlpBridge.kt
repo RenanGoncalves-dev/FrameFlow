@@ -52,7 +52,7 @@ class YtDlpBridge(
                     FFmpeg.getInstance().init(context.applicationContext)
                     initialized = true
                 } catch (e: Exception) {
-                    emitResult(callbackId, false, "", "", mode, friendlyError(e.message))
+                    emitResult(callbackId, false, "", "", mode, friendlyError(e.message), e.message ?: "Init failed")
                     return@execute
                 }
             }
@@ -74,12 +74,13 @@ class YtDlpBridge(
             }
 
             try {
-                runDownload(target, mode, outDir, cookieFile, clientArgs = "youtube:player_client=android,tv,web")
+                runDownload(target, mode, outDir, cookieFile, clientArgs = "youtube:player_client=android,tv,web", strictFormat = true)
                 val outFile = findOutputFile(outDir, beforeFiles)
                 val title = outFile?.nameWithoutExtension ?: "Mídia"
-                emitResult(callbackId, true, title, outFile?.absolutePath ?: "", mode, "")
+                emitResult(callbackId, true, title, outFile?.absolutePath ?: "", mode, "", "")
             } catch (primaryErr: Exception) {
                 val msg = primaryErr.message ?: ""
+                android.util.Log.e("FrameFlowYtDlp", "Primary download failed: $msg", primaryErr)
                 if (msg.contains("Precondition", ignoreCase = true) ||
                     msg.contains("400", ignoreCase = true) ||
                     msg.contains("Sign in", ignoreCase = true)
@@ -93,13 +94,14 @@ class YtDlpBridge(
                     }
                 }
                 try {
-                    runDownload(target, mode, outDir, cookieFile, clientArgs = "youtube:player_client=tv,android_vr,web")
+                    runDownload(target, mode, outDir, cookieFile, clientArgs = "youtube:player_client=tv,android_vr,web", strictFormat = false)
                     val outFile = findOutputFile(outDir, beforeFiles)
                     val title = outFile?.nameWithoutExtension ?: "Mídia"
-                    emitResult(callbackId, true, title, outFile?.absolutePath ?: "", mode, "")
+                    emitResult(callbackId, true, title, outFile?.absolutePath ?: "", mode, "", "")
                 } catch (fallbackErr: Exception) {
-                    val rawMsg = fallbackErr.message ?: primaryErr.message ?: "Falha no download"
-                    emitResult(callbackId, false, "", "", mode, friendlyError(rawMsg))
+                    val rawMsg = fallbackErr.message ?: primaryErr.message ?: "Falha desconhecida no YoutubeDL"
+                    android.util.Log.e("FrameFlowYtDlp", "Fallback download failed: $rawMsg", fallbackErr)
+                    emitResult(callbackId, false, "", "", mode, friendlyError(rawMsg), rawMsg.takeLast(1200))
                 }
             } finally {
                 cookieFile?.delete()
@@ -112,7 +114,8 @@ class YtDlpBridge(
         mode: String,
         outDir: File,
         cookieFile: File?,
-        clientArgs: String
+        clientArgs: String,
+        strictFormat: Boolean
     ) {
         val request = YoutubeDLRequest(target)
         val isYoutube = target.contains("youtube.com", true) ||
@@ -127,8 +130,12 @@ class YtDlpBridge(
         }
 
         if (mode == "video") {
-            request.addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
-            request.addOption("--merge-output-format", "mp4")
+            if (strictFormat) {
+                request.addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
+                request.addOption("--merge-output-format", "mp4")
+            } else {
+                request.addOption("-f", "b/best")
+            }
         } else {
             request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
             request.addOption("-x")
@@ -170,7 +177,8 @@ class YtDlpBridge(
         title: String,
         filePath: String,
         mode: String,
-        error: String
+        error: String,
+        rawError: String
     ) {
         val json = JSONObject().apply {
             put("success", success)
@@ -178,6 +186,7 @@ class YtDlpBridge(
             put("filePath", filePath)
             put("mode", mode)
             put("error", error)
+            put("rawError", rawError)
         }.toString()
 
         webView.post {
