@@ -1,6 +1,6 @@
 [package]
 name = "frameflow"
-version = "0.5.7"
+version = "0.5.8"
 description = "FrameFlow Desktop Video Editor"
 authors = ["renn99"]
 edition = "2021"
@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 serde = { version = "1", features = ["derive"] }

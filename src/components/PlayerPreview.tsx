@@ -74,6 +74,33 @@ function findActiveFreeTexts(tracks: Track[], time: number): Clip[] {
   return texts;
 }
 
+function findActiveOverlays(tracks: Track[], time: number): Clip[] {
+  const overlays: Clip[] = [];
+  for (const track of tracks) {
+    if (track.type !== 'overlay' || track.muted) continue;
+    for (const clip of track.clips) {
+      if (clip.overlay && clip.sourceUrl && time >= clip.startTime && time < clip.startTime + clip.duration) {
+        overlays.push(clip);
+      }
+    }
+  }
+  return overlays;
+}
+
+function computeAudioFadeMultiplier(clip: Clip, localTime: number): number {
+  let mult = 1;
+  const fadeIn = Math.max(0, Math.min(3, clip.fadeIn ?? 0));
+  const fadeOut = Math.max(0, Math.min(3, clip.fadeOut ?? 0));
+  if (fadeIn > 0 && localTime < fadeIn) {
+    mult *= Math.max(0, Math.min(1, localTime / fadeIn));
+  }
+  const remaining = clip.duration - localTime;
+  if (fadeOut > 0 && remaining < fadeOut) {
+    mult *= Math.max(0, Math.min(1, remaining / fadeOut));
+  }
+  return mult;
+}
+
 function clipRequiresWebGL(clip: Clip | undefined): boolean {
   if (!clip) return false;
   return Boolean(clip.stabilized || clip.chromaKey?.enabled || clip.keyframes.length > 0);
@@ -154,6 +181,7 @@ export function PlayerPreview() {
   const audioTrackRef = useRef<HTMLAudioElement | null>(null);
   const stageBoxRef = useRef<HTMLDivElement | null>(null);
   const dragTextRef = useRef<{ clipId: string } | null>(null);
+  const dragOverlayRef = useRef<{ clipId: string } | null>(null);
   const incomingLayerRef = useRef<HTMLDivElement | null>(null);
   const outgoingLayerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -173,8 +201,18 @@ export function PlayerPreview() {
     [project.tracks, currentTime],
   );
 
+  const activeOverlays = useMemo(
+    () => findActiveOverlays(project.tracks, currentTime),
+    [project.tracks, currentTime],
+  );
+
   const useWebGLPreview = clipRequiresWebGL(activeVideo?.clip);
   const videoCssFilter = useWebGLPreview ? undefined : buildCssFilter(activeVideo?.clip.colorAdjust);
+  const crop = !useWebGLPreview ? activeVideo?.clip.crop : undefined;
+  const videoCropTransform =
+    crop && (crop.scale !== 1 || crop.x !== 0 || crop.y !== 0)
+      ? `translate(${crop.x * 100}%, ${crop.y * 100}%) scale(${crop.scale})`
+      : undefined;
 
   const syncSubtitlesAt = useCallback(
     (time: number, force = false) => {
@@ -279,14 +317,18 @@ export function PlayerPreview() {
         audioEl.setAttribute('data-clip-id', clip.id);
         audioEl.src = clip.sourceUrl;
       }
+      const localAudTime = Math.max(0, time - clip.startTime);
+      const fadeMult = computeAudioFadeMultiplier(clip, localAudTime);
       applyMediaVolume(
         audioEl,
-        clip.volume,
+        (clip.volume ?? 1) * fadeMult,
         muted || Boolean(clip.muted),
       );
       if (audioEl.playbackRate !== clip.speed) {
         audioEl.playbackRate = clip.speed;
       }
+      (audioEl as HTMLMediaElement & { preservesPitch?: boolean }).preservesPitch =
+        clip.preservesPitch ?? true;
       const target = Math.max(0, (time - clip.startTime) * clip.speed + clip.trimStart);
       if (audioEl.readyState >= 1 && Math.abs(audioEl.currentTime - target) > 0.2) {
         audioEl.currentTime = target;
@@ -319,9 +361,11 @@ export function PlayerPreview() {
     if (video.playbackRate !== clip.speed) {
       video.playbackRate = clip.speed;
     }
+    (video as HTMLMediaElement & { preservesPitch?: boolean }).preservesPitch =
+      clip.preservesPitch ?? true;
     applyMediaVolume(
       video,
-      clip.volume,
+      (clip.volume ?? 1) * computeAudioFadeMultiplier(clip, localTime),
       activeVideo.muted || Boolean(clip.muted || clip.audioDetached),
     );
     if (!video.paused) {
@@ -409,6 +453,14 @@ export function PlayerPreview() {
     const updateUI = (t: number, activeClip: Clip | undefined) => {
       if (timeLabelRef.current) {
         timeLabelRef.current.textContent = formatTime(t);
+      }
+      if (activeClip && videoRef.current && ((activeClip.fadeIn ?? 0) > 0 || (activeClip.fadeOut ?? 0) > 0)) {
+        const localT = Math.max(0, t - activeClip.startTime);
+        applyMediaVolume(
+          videoRef.current,
+          (activeClip.volume ?? 1) * computeAudioFadeMultiplier(activeClip, localT),
+          Boolean(activeClip.muted || activeClip.audioDetached),
+        );
       }
       applyTransitionVisuals(t, activeClip);
       syncAudioTrackAt(t, true);
@@ -572,6 +624,26 @@ export function PlayerPreview() {
     dragTextRef.current = null;
   };
 
+  const handleOverlayPointerDown = (e: ReactPointerEvent<HTMLImageElement>, clip: Clip) => {
+    e.stopPropagation();
+    selectClip(clip.id);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragOverlayRef.current = { clipId: clip.id };
+  };
+
+  const handleOverlayPointerMove = (e: ReactPointerEvent<HTMLImageElement>, clip: Clip) => {
+    if (dragOverlayRef.current?.clipId !== clip.id || !stageBoxRef.current || !clip.overlay) return;
+    const rect = stageBoxRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
+    const ny = Math.max(0.05, Math.min(0.95, (e.clientY - rect.top) / rect.height));
+    updateClip(clip.id, { overlay: { ...clip.overlay, x: nx, y: ny } });
+  };
+
+  const handleOverlayPointerUp = () => {
+    dragOverlayRef.current = null;
+  };
+
   return (
     <section className="flex min-h-0 flex-1 flex-col items-center justify-between gap-1.5 overflow-hidden bg-[#0f0f11] px-2 py-1.5 sm:gap-2 sm:py-2">
       <div className="flex shrink-0 items-center gap-0.5 rounded border border-white/[0.08] bg-[#16161a] p-0.5 text-[11px]">
@@ -614,6 +686,7 @@ export function PlayerPreview() {
               style={{
                 backgroundColor: '#000000',
                 ...(videoCssFilter ? { filter: videoCssFilter } : {}),
+                ...(videoCropTransform ? { transform: videoCropTransform } : {}),
               }}
               onLoadedMetadata={(e) => {
                 const v = e.currentTarget;
@@ -659,6 +732,32 @@ export function PlayerPreview() {
             height={dims.height}
             className="pointer-events-none absolute inset-0 h-full w-full object-contain"
           />
+          {activeOverlays.map((clip) => {
+            const ov = clip.overlay!;
+            const isSel = clip.id === selectedClipId;
+            return (
+              <img
+                key={clip.id}
+                src={clip.sourceUrl}
+                alt=""
+                draggable={false}
+                onPointerDown={(e) => handleOverlayPointerDown(e, clip)}
+                onPointerMove={(e) => handleOverlayPointerMove(e, clip)}
+                onPointerUp={handleOverlayPointerUp}
+                onPointerCancel={handleOverlayPointerUp}
+                style={{
+                  left: `${ov.x * 100}%`,
+                  top: `${ov.y * 100}%`,
+                  width: `${Math.round(35 * ov.scale)}%`,
+                  opacity: ov.opacity,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`absolute z-15 cursor-move touch-none select-none object-contain ${
+                  isSel ? 'ring-1 ring-[#3b82f6]' : ''
+                }`}
+              />
+            );
+          })}
           {activeFreeTexts.map((clip) => {
             const ft = clip.freeText!;
             const isSel = clip.id === selectedClipId;

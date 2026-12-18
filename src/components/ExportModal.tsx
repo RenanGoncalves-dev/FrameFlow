@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { exportTimeline, type ExportResolution } from '../engine/videoExporter';
+import { hasAndroidGalleryBridge, saveVideoToAndroidGallery } from '../engine/gallerySaver';
+import {
+  EXPORT_PRESETS,
+  estimateExportSizeBytes,
+  exportTimeline,
+  type ExportPresetId,
+} from '../engine/videoExporter';
 import { useTimelineStore } from '../state/useTimelineStore';
 
 interface ExportModalProps {
@@ -11,6 +17,7 @@ interface CompletedExport {
   url: string;
   filename: string;
   sizeLabel: string;
+  galleryLocation?: string;
 }
 
 function formatBytes(bytes: number): string {
@@ -58,11 +65,15 @@ function playCompletionFeedback(filename: string, sizeLabel: string): void {
 
 export function ExportModal({ onClose }: ExportModalProps) {
   const { project, setPlaying } = useTimelineStore();
-  const [resolution, setResolution] = useState<ExportResolution>('720p');
+  const [presetId, setPresetId] = useState<ExportPresetId>('fast');
   const [isExporting, setIsExporting] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [etaSec, setEtaSec] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [completed, setCompleted] = useState<CompletedExport | null>(null);
+
+  const estimatedBytes = estimateExportSizeBytes(project.duration, presetId);
 
   const triggerDownload = (item: CompletedExport) => {
     const link = document.createElement('a');
@@ -97,17 +108,33 @@ export function ExportModal({ onClose }: ExportModalProps) {
     setPlaying(false);
     setIsExporting(true);
     setProgress(0);
+    setElapsedSec(0);
+    setEtaSec(null);
     try {
       const { blob, filename } = await exportTimeline({
         project,
-        resolution,
-        onProgress: setProgress,
+        presetId,
+        onProgress: (pct, elapsed, eta) => {
+          setProgress(pct);
+          setElapsedSec(elapsed);
+          setEtaSec(eta);
+        },
       });
       const url = URL.createObjectURL(blob);
       const sizeLabel = formatBytes(blob.size);
-      const item: CompletedExport = { blob, url, filename, sizeLabel };
+      let galleryLocation: string | undefined;
+
+      if (hasAndroidGalleryBridge()) {
+        const res = await saveVideoToAndroidGallery(blob, filename);
+        if (res.saved) {
+          galleryLocation = res.location;
+        }
+      } else {
+        triggerDownload({ blob, url, filename, sizeLabel });
+      }
+
+      const item: CompletedExport = { blob, url, filename, sizeLabel, galleryLocation };
       setCompleted(item);
-      triggerDownload(item);
       playCompletionFeedback(filename, sizeLabel);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao exportar vídeo.');
@@ -136,7 +163,12 @@ export function ExportModal({ onClose }: ExportModalProps) {
             <div className="rounded border border-emerald-500/30 bg-emerald-950/30 p-3">
               <p className="font-semibold text-emerald-300">Exportação concluída!</p>
               <p className="mt-1 truncate font-mono text-[11px] text-neutral-200">{completed.filename}</p>
-              <p className="text-[11px] text-neutral-400">Tamanho aproximado: {completed.sizeLabel}</p>
+              <p className="text-[11px] text-neutral-400">Tamanho: {completed.sizeLabel}</p>
+              {completed.galleryLocation && (
+                <p className="mt-1 text-[11px] text-emerald-400">
+                  Salvo em: {completed.galleryLocation}
+                </p>
+              )}
             </div>
             <div className="flex gap-2">
               <button
@@ -144,7 +176,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                 onClick={() => void handleShare()}
                 className="min-h-[40px] flex-1 rounded bg-[#3b82f6] px-3 font-semibold text-white active:bg-[#2563eb]"
               >
-                Abrir / Compartilhar
+                Compartilhar / Salvar em...
               </button>
               <button
                 type="button"
@@ -157,28 +189,42 @@ export function ExportModal({ onClose }: ExportModalProps) {
           </div>
         ) : (
           <>
-            <div className="mb-4 flex gap-2">
-              {(['720p', '1080p'] as const).map((res) => (
-                <button
-                  key={res}
-                  type="button"
-                  disabled={isExporting}
-                  onClick={() => setResolution(res)}
-                  className={`min-h-[40px] flex-1 rounded border font-semibold disabled:opacity-50 ${
-                    resolution === res
-                      ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-                      : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
-                  }`}
-                >
-                  {res}
-                </button>
-              ))}
+            <div className="mb-3 flex flex-col gap-1.5">
+              {(Object.keys(EXPORT_PRESETS) as ExportPresetId[]).map((id) => {
+                const p = EXPORT_PRESETS[id];
+                const active = presetId === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => setPresetId(id)}
+                    className={`flex min-h-[42px] items-center justify-between rounded border px-3 text-left disabled:opacity-50 ${
+                      active
+                        ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+                        : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
+                    }`}
+                  >
+                    <span className="font-semibold">{p.label}</span>
+                    <span className="font-mono text-[10px] text-neutral-400">{p.description}</span>
+                  </button>
+                );
+              })}
             </div>
+
+            {project.duration > 0 && !isExporting && (
+              <p className="mb-3 font-mono text-[11px] text-neutral-400">
+                Estimativa: ~{formatBytes(estimatedBytes)} ({project.duration.toFixed(1)}s)
+              </p>
+            )}
 
             {isExporting && (
               <div className="mb-4">
                 <div className="mb-1 flex justify-between text-neutral-300">
-                  <span>Renderizando localmente...</span>
+                  <span>
+                    Renderizando... ({elapsedSec.toFixed(0)}s
+                    {etaSec !== null ? ` · ~${Math.ceil(etaSec)}s rest.` : ''})
+                  </span>
                   <span className="font-mono">{progress}%</span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1f1f24]">

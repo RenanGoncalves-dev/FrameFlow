@@ -44,6 +44,7 @@ export const DEFAULT_PROJECT: Project = {
   resolution: ASPECT_RESOLUTIONS['9:16'],
   tracks: [
     { id: 'track-video-1', type: 'video', clips: [], muted: false, locked: false },
+    { id: 'track-overlay-1', type: 'overlay', clips: [], muted: false, locked: false },
     { id: 'track-audio-1', type: 'audio', clips: [], muted: false, locked: false },
     { id: 'track-text-1', type: 'text', clips: [], muted: false, locked: false },
     { id: 'track-subtitle-1', type: 'subtitle', clips: [], muted: false, locked: false },
@@ -171,19 +172,23 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
     case 'SET_ASPECT_RATIO':
       return {
         ...state,
-        past: [...state.past.slice(-24), project],
+        past: [...state.past.slice(-29), project],
         future: [],
         project: { ...project, aspectRatio: action.aspectRatio, resolution: ASPECT_RESOLUTIONS[action.aspectRatio] },
       };
     case 'RESTORE_PROJECT': {
       revokeUnusedBlobUrls(project.tracks, action.project.tracks);
-      const hasTextTrack = action.project.tracks.some((t) => t.type === 'text');
-      const restoredTracks = hasTextTrack
-        ? action.project.tracks
-        : [
-            ...action.project.tracks,
-            { id: 'track-text-1', type: 'text' as const, clips: [], muted: false, locked: false },
-          ];
+      let restoredTracks = [...action.project.tracks];
+      if (!restoredTracks.some((t) => t.type === 'text')) {
+        restoredTracks.push({ id: 'track-text-1', type: 'text' as const, clips: [], muted: false, locked: false });
+      }
+      if (!restoredTracks.some((t) => t.type === 'overlay')) {
+        restoredTracks = [
+          restoredTracks[0],
+          { id: 'track-overlay-1', type: 'overlay' as const, clips: [], muted: false, locked: false },
+          ...restoredTracks.slice(1),
+        ];
+      }
       return {
         project: { ...action.project, tracks: restoredTracks },
         currentTime: 0,
@@ -214,7 +219,7 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
         ...state,
         project: next,
         currentTime: Math.min(state.currentTime, next.duration),
-        past: [...state.past.slice(-24), project],
+        past: [...state.past.slice(-29), project],
         future: state.future.slice(1),
       };
     }
@@ -228,7 +233,7 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
 
   return {
     ...state,
-    past: [...state.past.slice(-24), project],
+    past: [...state.past.slice(-29), project],
     future: [],
     selectedClipId: action.type === 'REMOVE_CLIP' && state.selectedClipId === action.clipId ? null : state.selectedClipId,
     project: { ...project, tracks: nextTracks, duration: computeDuration(nextTracks) },

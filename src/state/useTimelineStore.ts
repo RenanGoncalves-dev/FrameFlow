@@ -1,4 +1,4 @@
-import { createContext, createElement, useCallback, useContext, useEffect, useReducer, useRef, type ReactNode } from 'react';
+import { createContext, createElement, useCallback, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { AspectRatio, Clip, ClipTransition, TrackType } from '../types/timeline';
 import { clearSavedProject, loadSavedProject, saveProjectToIdb } from './projectStorage';
 import { DEFAULT_PROJECT, revokeUnusedBlobUrls, timelineReducer, type TimelineState } from './timelineReducer';
@@ -25,6 +25,8 @@ export interface TimelineStoreValue extends TimelineState {
   redo: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  hasRestoredDraft: boolean;
+  dismissDraftBanner: () => void;
   setCurrentTime: (time: number) => void;
   publishLiveTime: (time: number) => void;
   subscribeLiveTime: (listener: LiveTimeListener) => () => void;
@@ -48,6 +50,7 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
   const hydratedRef = useRef(false);
   const liveTimeRef = useRef(state.currentTime);
   const liveListenersRef = useRef(new Set<LiveTimeListener>());
+  const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
   tracksRef.current = state.project.tracks;
 
   useEffect(() => {
@@ -60,14 +63,25 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     void loadSavedProject().then((saved) => {
-      if (active && saved) dispatch({ type: 'RESTORE_PROJECT', project: saved });
+      if (active && saved) {
+        dispatch({ type: 'RESTORE_PROJECT', project: saved });
+        const clipCount = saved.tracks.reduce((sum, t) => sum + t.clips.length, 0);
+        if (clipCount > 0) setHasRestoredDraft(true);
+      }
     }).finally(() => { hydratedRef.current = true; });
     return () => { active = false; revokeUnusedBlobUrls(tracksRef.current, []); };
   }, []);
 
   useEffect(() => {
     if (!hydratedRef.current) return;
-    const timer = setTimeout(() => { void saveProjectToIdb(state.project); }, 1500);
+    const timer = setTimeout(() => {
+      void saveProjectToIdb(state.project);
+      try {
+        localStorage.setItem('frameflow_draft_ts', String(Date.now()));
+      } catch {
+        // Ignore storage quota
+      }
+    }, 800);
     return () => clearTimeout(timer);
   }, [state.project]);
 
@@ -101,11 +115,17 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
     detachAudio: useCallback((clipId: string) => dispatch({ type: 'DETACH_AUDIO', clipId, newClipId: crypto.randomUUID() }), []),
     updateClip: useCallback((clipId: string, patch: Partial<Clip>) => dispatch({ type: 'UPDATE_CLIP', clipId, patch }), []),
     setAspectRatio: useCallback((aspectRatio: AspectRatio) => dispatch({ type: 'SET_ASPECT_RATIO', aspectRatio }), []),
-    resetProject: useCallback(() => { void clearSavedProject(); dispatch({ type: 'RESET_PROJECT' }); }, []),
+    resetProject: useCallback(() => {
+      setHasRestoredDraft(false);
+      void clearSavedProject();
+      dispatch({ type: 'RESET_PROJECT' });
+    }, []),
     undo: useCallback(() => dispatch({ type: 'UNDO' }), []),
     redo: useCallback(() => dispatch({ type: 'REDO' }), []),
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
+    hasRestoredDraft,
+    dismissDraftBanner: useCallback(() => setHasRestoredDraft(false), []),
     setCurrentTime: useCallback((time: number) => {
       liveTimeRef.current = time;
       dispatch({ type: 'SET_CURRENT_TIME', time });

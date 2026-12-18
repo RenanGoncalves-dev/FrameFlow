@@ -1,6 +1,7 @@
 import { useRef, type PointerEvent } from 'react';
 import type { Clip, Track } from '../types/timeline';
 import { AudioWaveform } from './AudioWaveform';
+import { ClipThumbnails } from './ClipThumbnails';
 
 interface TrackRowProps {
   track: Track;
@@ -16,6 +17,7 @@ interface TrackRowProps {
 
 const TRACK_COLORS: Record<Track['type'], string> = {
   video: 'bg-[#1f2937] border-[#3b82f6]/50',
+  overlay: 'bg-[#1b2838] border-sky-500/40',
   audio: 'bg-[#162822] border-emerald-500/40',
   text: 'bg-[#2a1f33] border-purple-500/40',
   subtitle: 'bg-[#292218] border-amber-500/40',
@@ -23,6 +25,7 @@ const TRACK_COLORS: Record<Track['type'], string> = {
 
 const TRACK_LABELS: Record<Track['type'], string> = {
   video: 'VID',
+  overlay: 'IMG',
   audio: 'AUD',
   text: 'TXT',
   subtitle: 'SUB',
@@ -114,11 +117,16 @@ export function TrackRow({
                   TRACK_COLORS[track.type]
                 } ${isSelected ? 'ring-1 ring-[#3b82f6] border-[#3b82f6]' : 'opacity-95'}`}
               >
+                {track.type === 'video' && clip.sourceUrl && (
+                  <ClipThumbnails clipId={clip.id} sourceUrl={clip.sourceUrl} duration={clip.duration} />
+                )}
                 {track.type === 'audio' && clip.sourceUrl && (
                   <AudioWaveform clipId={clip.id} sourceUrl={clip.sourceUrl} width={width} />
                 )}
                 <span className="relative z-10 truncate font-mono text-[10px]">
-                  {clip.freeText?.text ?? clip.subtitleText ?? `${clip.duration.toFixed(1)}s (${clip.speed}x)`}
+                  {clip.overlay
+                    ? `Imagem (${clip.duration.toFixed(1)}s)`
+                    : (clip.freeText?.text ?? clip.subtitleText ?? `${clip.duration.toFixed(1)}s (${clip.speed}x)`)}
                 </span>
                 {(track.type === 'video' || track.type === 'audio') &&
                   (clip.muted || clip.audioDetached || (clip.volume ?? 1) !== 1) && (
@@ -128,7 +136,7 @@ export function TrackRow({
                         : `${Math.round((clip.volume ?? 1) * 100)}%`}
                     </span>
                   )}
-                {(track.type === 'subtitle' || track.type === 'text') && !track.locked && (
+                {(track.type === 'subtitle' || track.type === 'text' || track.type === 'overlay') && !track.locked && (
                   <span
                     onPointerDown={(e) => startDrag(e, clip, 'resize')}
                     onPointerMove={onMoveDrag}

@@ -3,14 +3,59 @@ import { renderSubtitles } from './subtitleRenderer';
 import { renderFreeTexts } from './textRenderer';
 import { evaluateTransition } from './transitions';
 import type { ExportWorkerResponse } from './exportWorker';
-import type { AspectRatio, Clip, Project } from '../types/timeline';
+import type { AspectRatio, Clip, ColorAdjust, Project } from '../types/timeline';
 
 export type ExportResolution = '720p' | '1080p';
+export type ExportPresetId = 'fast' | 'quality' | 'social';
+
+export interface ExportPreset {
+  id: ExportPresetId;
+  label: string;
+  description: string;
+  resolution: ExportResolution;
+  fps: number;
+  videoBitsPerSecond: number;
+  forcePortrait?: boolean;
+}
+
+export const EXPORT_PRESETS: Record<ExportPresetId, ExportPreset> = {
+  fast: {
+    id: 'fast',
+    label: 'Rápido',
+    description: '720p · 30fps',
+    resolution: '720p',
+    fps: 30,
+    videoBitsPerSecond: 3_500_000,
+  },
+  quality: {
+    id: 'quality',
+    label: 'Qualidade',
+    description: '1080p · 30fps',
+    resolution: '1080p',
+    fps: 30,
+    videoBitsPerSecond: 7_000_000,
+  },
+  social: {
+    id: 'social',
+    label: 'Redes Sociais',
+    description: '1080×1920 · 60fps',
+    resolution: '1080p',
+    fps: 60,
+    videoBitsPerSecond: 8_500_000,
+    forcePortrait: true,
+  },
+};
+
+export function estimateExportSizeBytes(durationSec: number, presetId: ExportPresetId): number {
+  const preset = EXPORT_PRESETS[presetId];
+  const audioBps = 128_000;
+  return Math.max(0, Math.round((durationSec * (preset.videoBitsPerSecond + audioBps)) / 8));
+}
 
 export interface ExportOptions {
   project: Project;
-  resolution: ExportResolution;
-  onProgress: (percent: number) => void;
+  presetId: ExportPresetId;
+  onProgress: (percent: number, elapsedSec: number, etaSec: number | null) => void;
 }
 
 export interface ExportResult {
@@ -46,20 +91,22 @@ function assembleInWorker(chunks: Blob[], mimeType: string): Promise<Blob> {
         worker.terminate();
         resolve(e.data.blob);
       };
-      worker.onerror = (err) => {
-        console.error('[exportWorker] Error assembling video:', err);
+      worker.onerror = () => {
         worker.terminate();
         resolve(new Blob(chunks, { type: safeType }));
       };
       worker.postMessage({ type: 'ASSEMBLE', chunks, mimeType: safeType });
-    } catch (err) {
-      console.error('[exportWorker] Failed to initialize worker, assembling on fallback:', err);
+    } catch {
       resolve(new Blob(chunks, { type: safeType }));
     }
   });
 }
 
-function findActiveClip(project: Project, type: 'video' | 'audio', time: number): { clip: Clip; muted: boolean } | null {
+function findActiveClip(
+  project: Project,
+  type: 'video' | 'audio',
+  time: number,
+): { clip: Clip; muted: boolean } | null {
   for (const track of project.tracks) {
     if (track.type !== type || track.muted) continue;
     const clip = track.clips.find((c) => time >= c.startTime && time < c.startTime + c.duration);
@@ -68,13 +115,81 @@ function findActiveClip(project: Project, type: 'video' | 'audio', time: number)
   return null;
 }
 
-export async function exportTimeline({ project, resolution, onProgress }: ExportOptions): Promise<ExportResult> {
+function clipRequiresWebGL(clip: Clip): boolean {
+  return Boolean(clip.stabilized || clip.chromaKey?.enabled || clip.keyframes.length > 0);
+}
+
+function buildCanvasFilter(color?: ColorAdjust): string {
+  if (!color) return 'none';
+  const b = Math.max(0.2, 1 + color.brightness);
+  const c = Math.max(0.2, color.contrast);
+  const s = Math.max(0, color.saturation);
+  const temp = color.temperature ?? 0;
+  const parts: string[] = [];
+  if (Math.abs(b - 1) > 0.01) parts.push(`brightness(${b.toFixed(2)})`);
+  if (Math.abs(c - 1) > 0.01) parts.push(`contrast(${c.toFixed(2)})`);
+  if (Math.abs(s - 1) > 0.01) parts.push(`saturate(${s.toFixed(2)})`);
+  if (temp > 0.02) parts.push(`sepia(${(temp * 0.6).toFixed(2)})`);
+  if (temp < -0.02) parts.push(`hue-rotate(${Math.round(temp * 35)}deg)`);
+  return parts.length > 0 ? parts.join(' ') : 'none';
+}
+
+function computeAudioFadeMultiplier(clip: Clip, localTime: number): number {
+  let mult = 1;
+  const fadeIn = Math.max(0, Math.min(3, clip.fadeIn ?? 0));
+  const fadeOut = Math.max(0, Math.min(3, clip.fadeOut ?? 0));
+  if (fadeIn > 0 && localTime < fadeIn) {
+    mult *= Math.max(0, Math.min(1, localTime / fadeIn));
+  }
+  const remaining = clip.duration - localTime;
+  if (fadeOut > 0 && remaining < fadeOut) {
+    mult *= Math.max(0, Math.min(1, remaining / fadeOut));
+  }
+  return mult;
+}
+
+function drawVideoDirect(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  clip: Clip,
+  dx: number,
+  dy: number,
+  w: number,
+  h: number,
+): void {
+  if (video.readyState < 2) return;
+  const vw = video.videoWidth || w;
+  const vh = video.videoHeight || h;
+  const va = vw / Math.max(1, vh);
+  const ca = w / Math.max(1, h);
+  const drawW = va > ca ? w : h * va;
+  const drawH = va > ca ? w / va : h;
+
+  const crop = clip.crop;
+  const scale = crop ? Math.max(1, Math.min(3, crop.scale)) : 1;
+  const panX = crop ? crop.x * w : 0;
+  const panY = crop ? crop.y * h : 0;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(dx, dy, w, h);
+  ctx.clip();
+  ctx.filter = buildCanvasFilter(clip.colorAdjust);
+  ctx.translate(dx + w / 2 + panX, dy + h / 2 + panY);
+  ctx.scale(scale, scale);
+  ctx.drawImage(video, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.restore();
+}
+
+export async function exportTimeline({ project, presetId, onProgress }: ExportOptions): Promise<ExportResult> {
   if (project.duration <= 0) throw new Error('Timeline vazia');
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('Gravação de vídeo (MediaRecorder) não suportada neste ambiente.');
   }
 
-  const { width, height } = RESOLUTIONS[project.aspectRatio ?? '9:16'][resolution];
+  const preset = EXPORT_PRESETS[presetId];
+  const ratio: AspectRatio = preset.forcePortrait ? '9:16' : (project.aspectRatio ?? '9:16');
+  const { width, height } = RESOLUTIONS[ratio][preset.resolution];
   const { mimeType, ext } = pickMimeType();
 
   const compositeCanvas = document.createElement('canvas');
@@ -115,6 +230,19 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
   const audioEl = document.createElement('audio');
   audioEl.crossOrigin = 'anonymous';
 
+  const imageCache = new Map<string, HTMLImageElement>();
+  for (const track of project.tracks) {
+    if (track.type !== 'overlay') continue;
+    for (const clip of track.clips) {
+      if (clip.sourceUrl && !imageCache.has(clip.sourceUrl)) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = clip.sourceUrl;
+        imageCache.set(clip.sourceUrl, img);
+      }
+    }
+  }
+
   const audioCtx = new AudioContext();
   const dest = audioCtx.createMediaStreamDestination();
   const videoGain = audioCtx.createGain();
@@ -122,14 +250,18 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
   audioCtx.createMediaElementSource(videoEl).connect(videoGain).connect(dest);
   audioCtx.createMediaElementSource(audioEl).connect(audioGain).connect(dest);
 
-  const canvasStream = compositeCanvas.captureStream(project.fps || 30);
+  const canvasStream = compositeCanvas.captureStream(preset.fps);
   const combinedStream = new MediaStream([
     ...canvasStream.getVideoTracks(),
     ...dest.stream.getAudioTracks(),
   ]);
 
   const chunks: Blob[] = [];
-  const recorder = new MediaRecorder(combinedStream, mimeType ? { mimeType } : undefined);
+  const recorderOptions: MediaRecorderOptions = {
+    videoBitsPerSecond: preset.videoBitsPerSecond,
+    ...(mimeType ? { mimeType } : {}),
+  };
+  const recorder = new MediaRecorder(combinedStream, recorderOptions);
   recorder.ondataavailable = (e) => {
     if (e.data.size > 0) chunks.push(e.data);
   };
@@ -150,42 +282,58 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
     void audioCtx.close().catch(() => {});
   };
 
+  let lastSubKey = '';
+  let lastTextKey = '';
+
   try {
     await audioCtx.resume();
     recorder.start(200);
     const startPerf = performance.now();
 
     await new Promise<void>((resolve, reject) => {
-      recorder.onerror = (ev) => {
-        console.error('[videoExporter] MediaRecorder error:', ev);
+      recorder.onerror = () => {
         reject(new Error('Erro no gravador de vídeo durante a exportação.'));
       };
 
       const step = () => {
         try {
-          const t = (performance.now() - startPerf) / 1000;
+          const elapsedSec = (performance.now() - startPerf) / 1000;
+          const t = elapsedSec;
           if (t >= project.duration) {
-            onProgress(100);
+            onProgress(100, elapsedSec, 0);
             resolve();
             return;
           }
-          onProgress(Math.min(99, Math.round((t / project.duration) * 100)));
+          const pct = Math.min(99, Math.round((t / project.duration) * 100));
+          const etaSec = Math.max(0, project.duration - t);
+          onProgress(pct, elapsedSec, etaSec);
 
           const activeVid = findActiveClip(project, 'video', t);
           const trans = activeVid ? evaluateTransition(project.tracks, activeVid.clip, t) : null;
+          let useGlForActive = false;
+
           if (activeVid) {
+            const localVidTime = Math.max(0, t - activeVid.clip.startTime);
+            const fadeMult = computeAudioFadeMultiplier(activeVid.clip, localVidTime);
             videoGain.gain.value =
               activeVid.muted || activeVid.clip.muted || activeVid.clip.audioDetached
                 ? 0
-                : Math.max(0, Math.min(2, activeVid.clip.volume ?? 1));
+                : Math.max(0, Math.min(2, (activeVid.clip.volume ?? 1) * fadeMult));
+
             if (videoEl.src !== activeVid.clip.sourceUrl) videoEl.src = activeVid.clip.sourceUrl;
-            const target = (t - activeVid.clip.startTime) * activeVid.clip.speed + activeVid.clip.trimStart;
+            const target = localVidTime * activeVid.clip.speed + activeVid.clip.trimStart;
             if (videoEl.playbackRate !== activeVid.clip.speed) videoEl.playbackRate = activeVid.clip.speed;
+            (videoEl as HTMLMediaElement & { preservesPitch?: boolean }).preservesPitch =
+              activeVid.clip.preservesPitch ?? true;
             if (videoEl.readyState >= 1 && Math.abs(videoEl.currentTime - target) > 0.2) {
               videoEl.currentTime = Math.max(0, target);
             }
             if (videoEl.paused) void videoEl.play().catch(() => {});
-            renderer.renderFrame(videoEl, activeVid.clip, t - activeVid.clip.startTime);
+
+            useGlForActive = clipRequiresWebGL(activeVid.clip);
+            if (useGlForActive) {
+              renderer.renderFrame(videoEl, activeVid.clip, localVidTime);
+            }
 
             if (trans?.outgoingClip) {
               const outClip = trans.outgoingClip;
@@ -194,23 +342,28 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
               if (prevVideoEl.readyState >= 1 && Math.abs(prevVideoEl.currentTime - outTarget) > 0.25) {
                 prevVideoEl.currentTime = outTarget;
               }
-              prevRenderer.renderFrame(prevVideoEl, outClip, Math.max(0, t - outClip.startTime));
+              if (clipRequiresWebGL(outClip)) {
+                prevRenderer.renderFrame(prevVideoEl, outClip, Math.max(0, t - outClip.startTime));
+              }
             }
           } else {
             if (!videoEl.paused) videoEl.pause();
             if (!prevVideoEl.paused) prevVideoEl.pause();
-            renderer.clear();
           }
 
           const activeAud = findActiveClip(project, 'audio', t);
           if (activeAud && activeAud.clip.sourceUrl) {
+            const localAudTime = Math.max(0, t - activeAud.clip.startTime);
+            const fadeMult = computeAudioFadeMultiplier(activeAud.clip, localAudTime);
             audioGain.gain.value =
               activeAud.muted || activeAud.clip.muted
                 ? 0
-                : Math.max(0, Math.min(2, activeAud.clip.volume ?? 1));
+                : Math.max(0, Math.min(2, (activeAud.clip.volume ?? 1) * fadeMult));
             if (audioEl.src !== activeAud.clip.sourceUrl) audioEl.src = activeAud.clip.sourceUrl;
-            const target = (t - activeAud.clip.startTime) * activeAud.clip.speed + activeAud.clip.trimStart;
+            const target = localAudTime * activeAud.clip.speed + activeAud.clip.trimStart;
             if (audioEl.playbackRate !== activeAud.clip.speed) audioEl.playbackRate = activeAud.clip.speed;
+            (audioEl as HTMLMediaElement & { preservesPitch?: boolean }).preservesPitch =
+              activeAud.clip.preservesPitch ?? true;
             if (audioEl.readyState >= 1 && Math.abs(audioEl.currentTime - target) > 0.2) {
               audioEl.currentTime = Math.max(0, target);
             }
@@ -222,44 +375,94 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
           const subs = project.tracks
             .filter((tr) => tr.type === 'subtitle' && !tr.muted)
             .flatMap((tr) => tr.clips.filter((c) => t >= c.startTime && t < c.startTime + c.duration));
-          renderSubtitles(subCanvas, subs);
+          const subKey = subs.map((s) => s.id).join(',');
+          if (subKey !== lastSubKey) {
+            lastSubKey = subKey;
+            renderSubtitles(subCanvas, subs);
+          }
 
           const freeTexts = project.tracks
             .filter((tr) => tr.type === 'text' && !tr.muted)
             .flatMap((tr) => tr.clips.filter((c) => c.freeText && t >= c.startTime && t < c.startTime + c.duration));
-          renderFreeTexts(textCanvas, freeTexts);
+          const textKey = freeTexts.map((tx) => tx.id).join(',');
+          if (textKey !== lastTextKey) {
+            lastTextKey = textKey;
+            renderFreeTexts(textCanvas, freeTexts);
+          }
 
           if (compCtx) {
             compCtx.globalAlpha = 1;
             compCtx.fillStyle = '#000000';
             compCtx.fillRect(0, 0, width, height);
+
+            const drawActiveAt = (dx: number, dy: number) => {
+              if (!activeVid) return;
+              if (useGlForActive) {
+                compCtx.drawImage(glCanvas, dx, dy, width, height);
+              } else {
+                drawVideoDirect(compCtx, videoEl, activeVid.clip, dx, dy, width, height);
+              }
+            };
+
+            const drawOutgoingAt = (dx: number, dy: number) => {
+              const outClip = trans?.outgoingClip;
+              if (!outClip) return;
+              if (clipRequiresWebGL(outClip)) {
+                compCtx.drawImage(prevGlCanvas, dx, dy, width, height);
+              } else {
+                drawVideoDirect(compCtx, prevVideoEl, outClip, dx, dy, width, height);
+              }
+            };
+
             if (!trans) {
-              compCtx.drawImage(glCanvas, 0, 0, width, height);
+              drawActiveAt(0, 0);
             } else if (trans.type === 'fade') {
               compCtx.globalAlpha = trans.incomingOpacity ?? trans.progress;
-              compCtx.drawImage(glCanvas, 0, 0, width, height);
+              drawActiveAt(0, 0);
             } else if (trans.type === 'crossfade') {
               if (trans.outgoingClip) {
                 compCtx.globalAlpha = 1 - trans.progress;
-                compCtx.drawImage(prevGlCanvas, 0, 0, width, height);
+                drawOutgoingAt(0, 0);
               }
               compCtx.globalAlpha = trans.progress;
-              compCtx.drawImage(glCanvas, 0, 0, width, height);
+              drawActiveAt(0, 0);
             } else if (trans.type === 'slide-left') {
-              if (trans.outgoingClip) {
-                compCtx.drawImage(prevGlCanvas, -trans.progress * width, 0, width, height);
-              }
-              compCtx.drawImage(glCanvas, (1 - trans.progress) * width, 0, width, height);
+              if (trans.outgoingClip) drawOutgoingAt(-trans.progress * width, 0);
+              drawActiveAt((1 - trans.progress) * width, 0);
             } else if (trans.type === 'slide-right') {
-              if (trans.outgoingClip) {
-                compCtx.drawImage(prevGlCanvas, trans.progress * width, 0, width, height);
-              }
-              compCtx.drawImage(glCanvas, -(1 - trans.progress) * width, 0, width, height);
+              if (trans.outgoingClip) drawOutgoingAt(trans.progress * width, 0);
+              drawActiveAt(-(1 - trans.progress) * width, 0);
             }
+
+            // Picture-in-Picture / Image overlays
+            compCtx.globalAlpha = 1;
+            for (const tr of project.tracks) {
+              if (tr.type !== 'overlay' || tr.muted) continue;
+              for (const ovClip of tr.clips) {
+                if (!ovClip.overlay || !ovClip.sourceUrl || t < ovClip.startTime || t >= ovClip.startTime + ovClip.duration) continue;
+                const img = imageCache.get(ovClip.sourceUrl);
+                if (!img || !img.complete || img.naturalWidth <= 0) continue;
+                const ov = ovClip.overlay;
+                const targetW = width * 0.35 * Math.max(0.15, Math.min(2, ov.scale));
+                const targetH = targetW * (img.naturalHeight / Math.max(1, img.naturalWidth));
+                compCtx.save();
+                compCtx.globalAlpha = Math.max(0.05, Math.min(1, ov.opacity));
+                compCtx.drawImage(
+                  img,
+                  ov.x * width - targetW / 2,
+                  ov.y * height - targetH / 2,
+                  targetW,
+                  targetH,
+                );
+                compCtx.restore();
+              }
+            }
+
             compCtx.globalAlpha = 1;
             compCtx.drawImage(subCanvas, 0, 0, width, height);
             compCtx.drawImage(textCanvas, 0, 0, width, height);
           }
+
           requestAnimationFrame(step);
         } catch (err) {
           console.error('[videoExporter] Frame render error:', err);
@@ -284,7 +487,7 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
       }
     });
 
-    return { blob, filename: `frameflow-${resolution}.${ext}` };
+    return { blob, filename: `FrameFlow-${preset.id}-${Date.now()}.${ext}` };
   } catch (err) {
     console.error('[videoExporter] Export failed:', err);
     throw err;

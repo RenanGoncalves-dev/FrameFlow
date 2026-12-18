@@ -14,6 +14,8 @@ export function VolumePanel({ clip, onClose }: VolumePanelProps) {
   const volume = clip?.volume ?? 1;
   const isMuted = Boolean(clip?.muted || clip?.audioDetached);
   const pct = Math.round(volume * 100);
+  const fadeIn = clip?.fadeIn ?? 0;
+  const fadeOut = clip?.fadeOut ?? 0;
 
   return (
     <div
@@ -102,6 +104,33 @@ export function VolumePanel({ clip, onClose }: VolumePanelProps) {
                 className="accent-[#3b82f6]"
               />
             </label>
+
+            <div className="grid grid-cols-2 gap-2 border-t border-white/[0.08] pt-2.5">
+              <label className="flex flex-col gap-1 text-[11px] text-neutral-400">
+                Fade-in ({fadeIn.toFixed(1)}s)
+                <input
+                  type="range"
+                  min={0}
+                  max={3}
+                  step={0.1}
+                  value={fadeIn}
+                  onChange={(e) => updateClip(clip.id, { fadeIn: Number(e.target.value) })}
+                  className="accent-[#3b82f6]"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-neutral-400">
+                Fade-out ({fadeOut.toFixed(1)}s)
+                <input
+                  type="range"
+                  min={0}
+                  max={3}
+                  step={0.1}
+                  value={fadeOut}
+                  onChange={(e) => updateClip(clip.id, { fadeOut: Number(e.target.value) })}
+                  className="accent-[#3b82f6]"
+                />
+              </label>
+            </div>
           </div>
         )}
       </div>

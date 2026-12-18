@@ -1,4 +1,4 @@
-export type TrackType = 'video' | 'audio' | 'subtitle' | 'text';
+export type TrackType = 'video' | 'audio' | 'subtitle' | 'text' | 'overlay';
 
 export type AspectRatio = '9:16' | '16:9' | '1:1';
 
@@ -61,6 +61,19 @@ export interface Subtitle {
   positionY?: number;
 }
 
+export interface CropPan {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+export interface PipOverlay {
+  x: number;
+  y: number;
+  scale: number;
+  opacity: number;
+}
+
 export interface Clip {
   id: string;
   sourceUrl: string;
@@ -68,9 +81,13 @@ export interface Clip {
   duration: number;
   trimStart: number;
   speed: number;
+  preservesPitch?: boolean;
   volume?: number;
   muted?: boolean;
   audioDetached?: boolean;
+  fadeIn?: number;
+  fadeOut?: number;
+  crop?: CropPan;
   keyframes: Keyframe[];
   chromaKey?: ChromaKeyConfig;
   colorAdjust?: ColorAdjust;
@@ -79,6 +96,7 @@ export interface Clip {
   subtitleText?: string;
   subtitle?: Subtitle;
   freeText?: FreeTextOverlay;
+  overlay?: PipOverlay;
 }
 
 export interface Track {

@@ -5,13 +5,13 @@ import { isTauriDesktop } from '../engine/urlDownloader';
 import { useTimelineStore } from '../state/useTimelineStore';
 import { AudioLibraryModal } from './AudioLibraryModal';
 import { EffectsPanel } from './EffectsPanel';
+import { PipOverlayPanel } from './PipOverlayPanel';
+import { SpeedPanel } from './SpeedPanel';
 import { SubtitleEditor } from './SubtitleEditor';
 import { TextOverlayPanel } from './TextOverlayPanel';
 import { TransitionPanel } from './TransitionPanel';
 import { VolumePanel } from './VolumePanel';
 import { YtAudioModal } from './YtAudioModal';
-
-const SPEED_PRESETS = [0.5, 1, 1.5, 2] as const;
 
 interface ToolbarProps {
   openTransitionSignal?: number;
@@ -24,13 +24,12 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
     addClip,
     removeClip,
     splitClipAtCurrentTime,
-    setClipSpeed,
     detachAudio,
   } = useTimelineStore();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activePanel, setActivePanel] = useState<
-    'effects' | 'subtitles' | 'text' | 'volume' | 'transitions' | 'audio' | 'yt' | null
+    'effects' | 'subtitles' | 'text' | 'pip' | 'speed' | 'volume' | 'transitions' | 'audio' | 'yt' | null
   >(null);
   const [importError, setImportError] = useState<string | null>(null);
 
@@ -135,13 +134,6 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
     }
   };
 
-  const handleCycleSpeed = () => {
-    if (!selectedClip) return;
-    const idx = SPEED_PRESETS.indexOf(selectedClip.speed as (typeof SPEED_PRESETS)[number]);
-    const nextSpeed = SPEED_PRESETS[(idx + 1) % SPEED_PRESETS.length];
-    setClipSpeed(selectedClip.id, nextSpeed);
-  };
-
   return (
     <>
       {importError && (
@@ -159,11 +151,17 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
       {activePanel === 'effects' && selectedClip && (
         <EffectsPanel clip={selectedClip} onClose={() => setActivePanel(null)} />
       )}
+      {activePanel === 'speed' && (
+        <SpeedPanel clip={selectedClip} onClose={() => setActivePanel(null)} />
+      )}
       {activePanel === 'volume' && (
         <VolumePanel clip={selectedClip} onClose={() => setActivePanel(null)} />
       )}
       {activePanel === 'text' && (
         <TextOverlayPanel selectedClip={selectedClip} onClose={() => setActivePanel(null)} />
+      )}
+      {activePanel === 'pip' && (
+        <PipOverlayPanel selectedClip={selectedClip} onClose={() => setActivePanel(null)} />
       )}
       {activePanel === 'subtitles' && (
         <SubtitleEditor selectedClip={selectedClip} onClose={() => setActivePanel(null)} />
@@ -208,8 +206,12 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
         <button
           type="button"
           disabled={!selectedClip}
-          onClick={handleCycleSpeed}
-          className="flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-2 text-[10px] font-medium text-neutral-200 disabled:opacity-35 active:bg-[#2a2a31]"
+          onClick={() => setActivePanel((prev) => (prev === 'speed' ? null : 'speed'))}
+          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium disabled:opacity-35 ${
+            activePanel === 'speed'
+              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
+          }`}
         >
           <span className="font-mono text-[11px] leading-none">{selectedClip ? `${selectedClip.speed}x` : '1x'}</span>
           <span className="mt-0.5 whitespace-nowrap">Vel.</span>
@@ -250,6 +252,19 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
         >
           <span className="text-xs font-bold leading-none">T</span>
           <span className="mt-0.5 whitespace-nowrap">Texto</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePanel((prev) => (prev === 'pip' ? null : 'pip'))}
+          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
+            activePanel === 'pip'
+              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
+          }`}
+        >
+          <span className="text-xs leading-none">🖼</span>
+          <span className="mt-0.5 whitespace-nowrap">Sticker</span>
         </button>
 
         <button

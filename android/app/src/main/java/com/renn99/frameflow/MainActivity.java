@@ -105,6 +105,11 @@ public class MainActivity extends BridgeActivity {
                 "AndroidYtDlp"
             );
 
+            webView.addJavascriptInterface(
+                new MediaGalleryBridge(this, webView),
+                "AndroidMediaGallery"
+            );
+
             webView.setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
                 @Override
                 public boolean onShowFileChooser(

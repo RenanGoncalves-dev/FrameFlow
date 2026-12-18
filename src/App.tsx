@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ExportModal } from './components/ExportModal';
 import { PlayerPreview } from './components/PlayerPreview';
 import { TemplateModal } from './components/TemplateModal';
@@ -7,10 +7,32 @@ import { Toolbar } from './components/Toolbar';
 import { TimelineProvider, useTimelineStore } from './state/useTimelineStore';
 
 function AppShell() {
-  const { resetProject, undo, redo, canUndo, canRedo } = useTimelineStore();
+  const { resetProject, undo, redo, canUndo, canRedo, hasRestoredDraft, dismissDraftBanner } =
+    useTimelineStore();
   const [showExport, setShowExport] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [openTransitionSignal, setOpenTransitionSignal] = useState(0);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undo, redo]);
 
   return (
     <main className="app-safe-shell flex flex-col overflow-hidden overscroll-none bg-[#0f0f11] text-neutral-100">
@@ -66,6 +88,28 @@ function AppShell() {
           </button>
         </div>
       </header>
+
+      {hasRestoredDraft && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#1f1f24] px-3 py-1 text-[11px] text-neutral-200">
+          <span className="truncate">Rascunho anterior restaurado</span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={dismissDraftBanner}
+              className="rounded bg-[#3b82f6] px-2 py-0.5 text-[10px] font-semibold text-white"
+            >
+              Continuar
+            </button>
+            <button
+              type="button"
+              onClick={resetProject}
+              className="rounded border border-white/[0.08] bg-[#16161a] px-2 py-0.5 text-[10px] text-neutral-300"
+            >
+              Novo projeto
+            </button>
+          </div>
+        </div>
+      )}
 
       <PlayerPreview />
       <Timeline onOpenTransition={() => setOpenTransitionSignal((n) => n + 1)} />
