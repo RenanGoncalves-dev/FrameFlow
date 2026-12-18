@@ -19,6 +19,7 @@ export type TimelineAction =
   | { type: 'SPLIT_CLIP'; clipId: string; splitTime: number; newClipId: string }
   | { type: 'SET_CLIP_SPEED'; clipId: string; speed: number }
   | { type: 'SET_CLIP_TRANSITION'; clipId: string; transition: ClipTransition }
+  | { type: 'DETACH_AUDIO'; clipId: string; newClipId: string }
   | { type: 'UPDATE_CLIP'; clipId: string; patch: Partial<Clip> }
   | { type: 'SET_ASPECT_RATIO'; aspectRatio: AspectRatio }
   | { type: 'RESTORE_PROJECT'; project: Project }
@@ -129,6 +130,41 @@ export function timelineReducer(state: TimelineState, action: TimelineAction): T
               clips: t.clips.map((c) => (c.id === action.clipId ? { ...c, transitionIn: nextTrans } : c)),
             },
       );
+      break;
+    }
+    case 'DETACH_AUDIO': {
+      const sourceTrack = project.tracks.find(
+        (t) => t.type === 'video' && !t.locked && t.clips.some((c) => c.id === action.clipId),
+      );
+      const sourceClip = sourceTrack?.clips.find((c) => c.id === action.clipId);
+      const audioTrack = project.tracks.find((t) => t.type === 'audio' && !t.locked);
+      if (!sourceClip || !audioTrack || !sourceClip.sourceUrl || sourceClip.audioDetached) {
+        return state;
+      }
+      const detachedAudioClip: Clip = {
+        id: action.newClipId,
+        sourceUrl: sourceClip.sourceUrl,
+        startTime: sourceClip.startTime,
+        duration: sourceClip.duration,
+        trimStart: sourceClip.trimStart,
+        speed: sourceClip.speed,
+        volume: sourceClip.volume ?? 1,
+        keyframes: [],
+      };
+      nextTracks = project.tracks.map((t) => {
+        if (t.id === sourceTrack?.id) {
+          return {
+            ...t,
+            clips: t.clips.map((c) =>
+              c.id === sourceClip.id ? { ...c, muted: true, audioDetached: true } : c,
+            ),
+          };
+        }
+        if (t.id === audioTrack.id) {
+          return { ...t, clips: [...t.clips, detachedAudioClip] };
+        }
+        return t;
+      });
       break;
     }
     case 'SET_ASPECT_RATIO':

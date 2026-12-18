@@ -24,6 +24,14 @@ class YtDlpBridge(
                 YoutubeDL.getInstance().init(context.applicationContext)
                 FFmpeg.getInstance().init(context.applicationContext)
                 initialized = true
+                try {
+                    YoutubeDL.getInstance().updateYoutubeDL(
+                        context.applicationContext,
+                        YoutubeDL.UpdateChannel._STABLE
+                    )
+                } catch (_: Exception) {
+                    // Network may be unavailable at startup; retry on demand if needed
+                }
             } catch (_: Exception) {
                 initialized = false
             }
@@ -32,6 +40,11 @@ class YtDlpBridge(
 
     @JavascriptInterface
     fun downloadAudio(queryOrUrl: String, callbackId: String) {
+        downloadMedia(queryOrUrl, "audio", "", callbackId)
+    }
+
+    @JavascriptInterface
+    fun downloadMedia(queryOrUrl: String, mode: String, cookiesText: String, callbackId: String) {
         executor.execute {
             if (!initialized) {
                 try {
@@ -39,7 +52,7 @@ class YtDlpBridge(
                     FFmpeg.getInstance().init(context.applicationContext)
                     initialized = true
                 } catch (e: Exception) {
-                    emitResult(callbackId, false, "", "", e.message ?: "Init failed")
+                    emitResult(callbackId, false, "", "", mode, friendlyError(e.message))
                     return@execute
                 }
             }
@@ -53,41 +66,96 @@ class YtDlpBridge(
 
             val outDir = File(context.cacheDir, "ytdlp").apply { mkdirs() }
             val beforeFiles = outDir.listFiles()?.map { it.name }?.toSet() ?: emptySet()
+            var cookieFile: File? = null
+
+            if (cookiesText.isNotBlank()) {
+                cookieFile = File(context.cacheDir, "ytdlp_cookies_${System.currentTimeMillis()}.txt")
+                cookieFile.writeText(cookiesText)
+            }
 
             try {
-                runDownload(target, outDir, useExtractorArgs = true)
+                runDownload(target, mode, outDir, cookieFile, clientArgs = "youtube:player_client=android,tv,web")
                 val outFile = findOutputFile(outDir, beforeFiles)
-                val title = outFile?.nameWithoutExtension ?: "Audio"
-                emitResult(callbackId, true, title, outFile?.absolutePath ?: "", "")
+                val title = outFile?.nameWithoutExtension ?: "Mídia"
+                emitResult(callbackId, true, title, outFile?.absolutePath ?: "", mode, "")
             } catch (primaryErr: Exception) {
-                try {
-                    runDownload(target, outDir, useExtractorArgs = false)
-                    val outFile = findOutputFile(outDir, beforeFiles)
-                    val title = outFile?.nameWithoutExtension ?: "Audio"
-                    emitResult(callbackId, true, title, outFile?.absolutePath ?: "", "")
-                } catch (fallbackErr: Exception) {
-                    val msg = fallbackErr.message ?: primaryErr.message ?: "Download failed"
-                    emitResult(callbackId, false, "", "", msg)
+                val msg = primaryErr.message ?: ""
+                if (msg.contains("Precondition", ignoreCase = true) ||
+                    msg.contains("400", ignoreCase = true) ||
+                    msg.contains("Sign in", ignoreCase = true)
+                ) {
+                    try {
+                        YoutubeDL.getInstance().updateYoutubeDL(
+                            context.applicationContext,
+                            YoutubeDL.UpdateChannel._STABLE
+                        )
+                    } catch (_: Exception) {
+                    }
                 }
+                try {
+                    runDownload(target, mode, outDir, cookieFile, clientArgs = "youtube:player_client=tv,android_vr,web")
+                    val outFile = findOutputFile(outDir, beforeFiles)
+                    val title = outFile?.nameWithoutExtension ?: "Mídia"
+                    emitResult(callbackId, true, title, outFile?.absolutePath ?: "", mode, "")
+                } catch (fallbackErr: Exception) {
+                    val rawMsg = fallbackErr.message ?: primaryErr.message ?: "Falha no download"
+                    emitResult(callbackId, false, "", "", mode, friendlyError(rawMsg))
+                }
+            } finally {
+                cookieFile?.delete()
             }
         }
     }
 
-    private fun runDownload(target: String, outDir: File, useExtractorArgs: Boolean) {
+    private fun runDownload(
+        target: String,
+        mode: String,
+        outDir: File,
+        cookieFile: File?,
+        clientArgs: String
+    ) {
         val request = YoutubeDLRequest(target)
-        if (useExtractorArgs) {
-            request.addOption("--extractor-args", "youtube:player_client=visionos,android_vr,android,ios")
-            request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/bestaudio*/best*")
-        } else {
-            request.addOption("-f", "bestaudio/best")
+        val isYoutube = target.contains("youtube.com", true) ||
+            target.contains("youtu.be", true) ||
+            target.startsWith("ytsearch", true)
+
+        if (isYoutube) {
+            request.addOption("--extractor-args", clientArgs)
         }
-        request.addOption("-x")
-        request.addOption("--audio-format", "m4a")
+        if (cookieFile != null && cookieFile.exists()) {
+            request.addOption("--cookies", cookieFile.absolutePath)
+        }
+
+        if (mode == "video") {
+            request.addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
+            request.addOption("--merge-output-format", "mp4")
+        } else {
+            request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
+            request.addOption("-x")
+            request.addOption("--audio-format", "m4a")
+        }
+
+        request.addOption("--no-playlist")
         request.addOption("--windows-filenames")
         request.addOption("--no-overwrites")
         request.addOption("--no-mtime")
         request.addOption("-o", "${outDir.absolutePath}/%(title)s.%(ext)s")
         YoutubeDL.getInstance().execute(request, null, null)
+    }
+
+    private fun friendlyError(raw: String?): String {
+        val msg = raw ?: ""
+        return when {
+            msg.contains("Precondition", true) || msg.contains("HTTP Error 400", true) ->
+                "O YouTube bloqueou a requisição (Erro 400). Tente novamente ou configure cookies de sessão."
+            msg.contains("Please sign in", true) || msg.contains("Sign in to confirm", true) ->
+                "Este vídeo exige login/verificação. Adicione cookies Netscape nas opções avançadas."
+            msg.contains("Unsupported URL", true) ->
+                "Link não suportado. Use links do YouTube, Instagram ou TikTok."
+            msg.contains("Private video", true) || msg.contains("unavailable", true) ->
+                "Vídeo privado ou indisponível."
+            else -> "Não foi possível baixar a mídia. Verifique o link e sua conexão."
+        }
     }
 
     private fun findOutputFile(outDir: File, beforeFiles: Set<String>): File? {
@@ -101,17 +169,20 @@ class YtDlpBridge(
         success: Boolean,
         title: String,
         filePath: String,
+        mode: String,
         error: String
     ) {
-        val payload = JSONObject().apply {
+        val json = JSONObject().apply {
             put("success", success)
             put("title", title)
             put("filePath", filePath)
+            put("mode", mode)
             put("error", error)
         }.toString()
-        val safeId = JSONObject.quote(callbackId)
+
         webView.post {
-            webView.evaluateJavascript("window.__onYtDlpResult($safeId, $payload)", null)
+            val escaped = JSONObject.quote(json)
+            webView.evaluateJavascript("window.__onYtDlpResult('$callbackId', $escaped)", null)
         }
     }
 }

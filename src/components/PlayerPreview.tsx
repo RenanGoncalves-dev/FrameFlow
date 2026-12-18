@@ -37,6 +37,17 @@ function findActiveVideo(tracks: Track[], time: number): { clip: Clip; muted: bo
   return null;
 }
 
+function findActiveAudio(tracks: Track[], time: number): { clip: Clip; muted: boolean } | null {
+  for (const track of tracks) {
+    if (track.type !== 'audio' || track.muted) continue;
+    const clip = track.clips.find(
+      (c: Clip) => Boolean(c.sourceUrl) && time >= c.startTime && time < c.startTime + c.duration,
+    );
+    if (clip) return { clip, muted: track.muted };
+  }
+  return null;
+}
+
 function findActiveSubtitles(tracks: Track[], time: number): Clip[] {
   const subs: Clip[] = [];
   for (const track of tracks) {
@@ -80,6 +91,7 @@ export function PlayerPreview() {
   const dims = PREVIEW_DIMS[project.aspectRatio ?? '9:16'];
   const videoRef = useRef<VideoWithRVFC | null>(null);
   const prevVideoRef = useRef<HTMLVideoElement | null>(null);
+  const audioTrackRef = useRef<HTMLAudioElement | null>(null);
   const incomingLayerRef = useRef<HTMLDivElement | null>(null);
   const outgoingLayerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -185,6 +197,36 @@ export function PlayerPreview() {
     [project.tracks],
   );
 
+  const syncAudioTrackAt = useCallback(
+    (time: number, playing: boolean) => {
+      const audioEl = audioTrackRef.current;
+      if (!audioEl) return;
+      const activeAud = findActiveAudio(project.tracks, time);
+      if (!activeAud || !playing) {
+        if (!audioEl.paused) audioEl.pause();
+        return;
+      }
+      const { clip, muted } = activeAud;
+      if (audioEl.getAttribute('data-clip-id') !== clip.id) {
+        audioEl.setAttribute('data-clip-id', clip.id);
+        audioEl.src = clip.sourceUrl;
+      }
+      audioEl.muted = muted || Boolean(clip.muted);
+      audioEl.volume = Math.max(0, Math.min(1, clip.volume ?? 1));
+      if (audioEl.playbackRate !== clip.speed) {
+        audioEl.playbackRate = clip.speed;
+      }
+      const target = Math.max(0, (time - clip.startTime) * clip.speed + clip.trimStart);
+      if (audioEl.readyState >= 1 && Math.abs(audioEl.currentTime - target) > 0.2) {
+        audioEl.currentTime = target;
+      }
+      if (audioEl.paused) {
+        void audioEl.play().catch(() => {});
+      }
+    },
+    [project.tracks],
+  );
+
   // Sync static seek / pause state (only when NOT playing)
   useEffect(() => {
     if (isPlaying) return;
@@ -209,6 +251,7 @@ export function PlayerPreview() {
     if (!video.paused) {
       video.pause();
     }
+    syncAudioTrackAt(currentTime, false);
     if (video.readyState >= 1 && Math.abs(video.currentTime - targetTime) > 0.05) {
       video.currentTime = targetTime;
     }
@@ -272,6 +315,7 @@ export function PlayerPreview() {
         timeLabelRef.current.textContent = formatTime(t);
       }
       applyTransitionVisuals(t, activeClip);
+      syncAudioTrackAt(t, true);
       publishLiveTime(t);
       syncSubtitlesAt(t, false);
     };
@@ -359,9 +403,10 @@ export function PlayerPreview() {
         rvfcVideo.cancelVideoFrameCallback(rvfcId);
       }
       videoRef.current?.pause();
+      audioTrackRef.current?.pause();
       setCurrentTime(getLiveTime());
     };
-  }, [isPlaying, project.tracks, project.duration, useWebGLPreview, applyTransitionVisuals, getLiveTime, publishLiveTime, setCurrentTime, setPlaying, syncSubtitlesAt]);
+  }, [isPlaying, project.tracks, project.duration, useWebGLPreview, applyTransitionVisuals, syncAudioTrackAt, getLiveTime, publishLiveTime, setCurrentTime, setPlaying, syncSubtitlesAt]);
 
   const handleVideoFrameReady = () => {
     const video = videoRef.current;
@@ -449,7 +494,7 @@ export function PlayerPreview() {
                 src={activeVideo.clip.sourceUrl}
                 playsInline
                 preload="auto"
-                muted={activeVideo.muted}
+                muted={activeVideo.muted || Boolean(activeVideo.clip.muted || activeVideo.clip.audioDetached)}
                 onLoadedData={handleVideoFrameReady}
                 onCanPlay={handleVideoFrameReady}
                 onSeeked={handleVideoFrameReady}
@@ -487,6 +532,7 @@ export function PlayerPreview() {
         </div>
       </div>
 
+      <audio ref={audioTrackRef} preload="auto" className="hidden" />
       <div className="flex w-full max-w-md shrink-0 items-center justify-between gap-3 px-1">
         <span ref={timeLabelRef} className="font-mono text-[11px] tabular-nums text-neutral-300">
           {formatTime(currentTime)}

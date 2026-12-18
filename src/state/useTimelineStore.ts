@@ -17,6 +17,7 @@ export interface TimelineStoreValue extends TimelineState {
   splitClipAtCurrentTime: (clipId: string) => void;
   setClipSpeed: (clipId: string, speed: number) => void;
   setClipTransition: (clipId: string, transition: ClipTransition) => void;
+  detachAudio: (clipId: string) => void;
   updateClip: (clipId: string, patch: Partial<Clip>) => void;
   setAspectRatio: (aspectRatio: AspectRatio) => void;
   resetProject: () => void;
@@ -97,6 +98,7 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
     splitClipAtCurrentTime: useCallback((clipId: string) => dispatch({ type: 'SPLIT_CLIP', clipId, splitTime: liveTimeRef.current, newClipId: crypto.randomUUID() }), []),
     setClipSpeed: useCallback((clipId: string, speed: number) => dispatch({ type: 'SET_CLIP_SPEED', clipId, speed }), []),
     setClipTransition: useCallback((clipId: string, transition: ClipTransition) => dispatch({ type: 'SET_CLIP_TRANSITION', clipId, transition }), []),
+    detachAudio: useCallback((clipId: string) => dispatch({ type: 'DETACH_AUDIO', clipId, newClipId: crypto.randomUUID() }), []),
     updateClip: useCallback((clipId: string, patch: Partial<Clip>) => dispatch({ type: 'UPDATE_CLIP', clipId, patch }), []),
     setAspectRatio: useCallback((aspectRatio: AspectRatio) => dispatch({ type: 'SET_ASPECT_RATIO', aspectRatio }), []),
     resetProject: useCallback(() => { void clearSavedProject(); dispatch({ type: 'RESET_PROJECT' }); }, []),

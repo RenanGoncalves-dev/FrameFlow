@@ -55,6 +55,9 @@ export interface Clip {
   duration: number;
   trimStart: number;
   speed: number;
+  volume?: number;
+  muted?: boolean;
+  audioDetached?: boolean;
   keyframes: Keyframe[];
   chromaKey?: ChromaKeyConfig;
   colorAdjust?: ColorAdjust;

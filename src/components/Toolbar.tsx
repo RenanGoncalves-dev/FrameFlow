@@ -21,6 +21,7 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
     removeClip,
     splitClipAtCurrentTime,
     setClipSpeed,
+    detachAudio,
   } = useTimelineStore();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -36,6 +37,13 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
   const selectedClip = project.tracks
     .flatMap((t) => t.clips)
     .find((c) => c.id === selectedClipId);
+
+  const canDetachAudio = Boolean(
+    selectedClip &&
+      !selectedClip.audioDetached &&
+      selectedClip.sourceUrl &&
+      project.tracks.some((t) => t.type === 'video' && !t.locked && t.clips.some((c) => c.id === selectedClip.id)),
+  );
 
   const handleOpenVideoPicker = async () => {
     setImportError(null);
@@ -218,6 +226,17 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
 
         <button
           type="button"
+          disabled={!canDetachAudio}
+          onClick={() => selectedClip && detachAudio(selectedClip.id)}
+          title="Separar áudio do vídeo"
+          className="flex h-11 min-w-[58px] shrink-0 flex-col items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-2 text-[10px] font-medium text-neutral-200 disabled:opacity-35 active:bg-[#2a2a31]"
+        >
+          <span className="text-xs leading-none">♫</span>
+          <span className="mt-0.5 whitespace-nowrap">Sep. Áudio</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActivePanel((prev) => (prev === 'yt' ? null : 'yt'))}
           className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
             activePanel === 'yt'
@@ -225,8 +244,8 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
               : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
           }`}
         >
-          <span className="text-[10px] font-bold leading-none">YT</span>
-          <span className="mt-0.5 whitespace-nowrap">Extrair</span>
+          <span className="text-xs leading-none">⇣</span>
+          <span className="mt-0.5 whitespace-nowrap">Link</span>
         </button>
 
         <button

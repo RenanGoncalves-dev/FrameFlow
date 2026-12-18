@@ -169,6 +169,10 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
           const activeVid = findActiveClip(project, 'video', t);
           const trans = activeVid ? evaluateTransition(project.tracks, activeVid.clip, t) : null;
           if (activeVid) {
+            videoGain.gain.value =
+              activeVid.muted || activeVid.clip.muted || activeVid.clip.audioDetached
+                ? 0
+                : Math.max(0, Math.min(1, activeVid.clip.volume ?? 1));
             if (videoEl.src !== activeVid.clip.sourceUrl) videoEl.src = activeVid.clip.sourceUrl;
             const target = (t - activeVid.clip.startTime) * activeVid.clip.speed + activeVid.clip.trimStart;
             if (videoEl.playbackRate !== activeVid.clip.speed) videoEl.playbackRate = activeVid.clip.speed;
@@ -195,8 +199,13 @@ export async function exportTimeline({ project, resolution, onProgress }: Export
 
           const activeAud = findActiveClip(project, 'audio', t);
           if (activeAud && activeAud.clip.sourceUrl) {
+            audioGain.gain.value =
+              activeAud.muted || activeAud.clip.muted
+                ? 0
+                : Math.max(0, Math.min(1, activeAud.clip.volume ?? 1));
             if (audioEl.src !== activeAud.clip.sourceUrl) audioEl.src = activeAud.clip.sourceUrl;
             const target = (t - activeAud.clip.startTime) * activeAud.clip.speed + activeAud.clip.trimStart;
+            if (audioEl.playbackRate !== activeAud.clip.speed) audioEl.playbackRate = activeAud.clip.speed;
             if (audioEl.readyState >= 1 && Math.abs(audioEl.currentTime - target) > 0.2) {
               audioEl.currentTime = Math.max(0, target);
             }

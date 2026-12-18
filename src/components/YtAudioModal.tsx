@@ -1,57 +1,86 @@
 import { useState, type FormEvent } from 'react';
 import {
-  hasAndroidYtBridge,
-  searchAndDownloadAudio,
-  type YtAudioResult,
-} from '../engine/ytDownloaderBridge';
+  detectPlatform,
+  downloadFromUrl,
+  hasAndroidDownloaderBridge,
+  isTauriDesktop,
+  platformLabel,
+  type DownloadMode,
+  type DownloadedMediaResult,
+} from '../engine/urlDownloader';
 import { useTimelineStore } from '../state/useTimelineStore';
 
 interface YtAudioModalProps {
   onClose: () => void;
 }
 
-function probeAudioDuration(url: string): Promise<number> {
+function probeMediaDuration(url: string, mode: DownloadMode): Promise<number> {
   return new Promise((resolve) => {
-    const audio = new Audio();
-    audio.preload = 'metadata';
-    audio.src = url;
-    audio.onloadedmetadata = () => {
-      resolve(Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 15);
+    const el = mode === 'video' ? document.createElement('video') : new Audio();
+    el.preload = 'metadata';
+    el.src = url;
+    el.onloadedmetadata = () => {
+      resolve(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 15);
     };
-    audio.onerror = () => resolve(15);
+    el.onerror = () => resolve(15);
   });
 }
 
 export function YtAudioModal({ onClose }: YtAudioModalProps) {
   const { project, currentTime, addClip } = useTimelineStore();
   const [query, setQuery] = useState('');
+  const [mode, setMode] = useState<DownloadMode>('video');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [cookiesText, setCookiesText] = useState('');
   const [backendUrl, setBackendUrl] = useState('http://localhost:5000');
-  const [status, setStatus] = useState<'idle' | 'searching' | 'inserting' | 'done'>('idle');
-  const [result, setResult] = useState<YtAudioResult | null>(null);
+  const [status, setStatus] = useState<'idle' | 'downloading' | 'inserting' | 'done'>('idle');
+  const [result, setResult] = useState<DownloadedMediaResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const isAndroid = hasAndroidYtBridge();
+  const hasNative = hasAndroidDownloaderBridge() || isTauriDesktop();
+  const platform = detectPlatform(query);
+  const busy = status === 'downloading' || status === 'inserting';
+
+  const handlePaste = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) setQuery(text.trim());
+    } catch {
+      setError('Não foi possível acessar a área de transferência.');
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const audioTrack = project.tracks.find((t) => t.type === 'audio' && !t.locked);
-    if (!audioTrack) {
-      setError('Trilha de áudio bloqueada.');
+    const targetTrackType = mode === 'video' ? 'video' : 'audio';
+    const targetTrack = project.tracks.find((t) => t.type === targetTrackType && !t.locked);
+    if (!targetTrack) {
+      setError(mode === 'video' ? 'Trilha de vídeo bloqueada.' : 'Trilha de áudio bloqueada.');
       return;
     }
 
     setError(null);
     setResult(null);
-    setStatus('searching');
+    setStatus('downloading');
 
     try {
-      const downloaded = await searchAndDownloadAudio(query, backendUrl);
+      const downloaded = await downloadFromUrl({
+        queryOrUrl: query,
+        mode,
+        cookiesText,
+        backendUrl: showAdvanced || !hasNative ? backendUrl : undefined,
+      });
       setResult(downloaded);
       setStatus('inserting');
-      const duration = await probeAudioDuration(downloaded.audioUrl);
-      addClip(audioTrack.id, {
-        sourceUrl: downloaded.audioUrl,
-        startTime: currentTime,
+      const duration = await probeMediaDuration(downloaded.mediaUrl, mode);
+      const trackEnd =
+        mode === 'video'
+          ? targetTrack.clips.reduce((max, c) => Math.max(max, c.startTime + c.duration), 0)
+          : currentTime;
+
+      addClip(targetTrack.id, {
+        sourceUrl: downloaded.mediaUrl,
+        startTime: trackEnd,
         duration,
         trimStart: 0,
         speed: 1,
@@ -60,77 +89,147 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
       setStatus('done');
     } catch (err) {
       setStatus('idle');
-      setError(err instanceof Error ? err.message : 'Falha ao buscar/baixar áudio.');
+      setError(err instanceof Error ? err.message : 'Falha ao importar mídia do link.');
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-      <div className="w-full max-w-sm rounded-xl border border-neutral-800 bg-neutral-900 p-4 text-xs text-neutral-100">
+    <div
+      onClick={(e) => {
+        if (!busy && e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 md:items-center md:p-4"
+    >
+      <div
+        role="dialog"
+        aria-label="Importar de Link"
+        className="w-full max-w-md max-h-[82dvh] overflow-y-auto rounded-t-xl border border-white/[0.08] bg-[#16161a] px-4 pt-4 pb-[max(1.25rem,var(--safe-bottom))] text-xs text-neutral-100 md:rounded-lg md:pb-4"
+      >
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Baixar Áudio (.m4a)</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold">Importar de Link</h2>
+            {query.trim() && (
+              <span className="rounded border border-white/[0.08] bg-[#1f1f24] px-1.5 py-0.5 text-[10px] font-medium text-[#3b82f6]">
+                {platformLabel(platform)}
+              </span>
+            )}
+          </div>
           <button
             type="button"
-            disabled={status === 'searching' || status === 'inserting'}
+            disabled={busy}
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] rounded text-neutral-400 disabled:opacity-40"
+            aria-label="Fechar"
+            className="flex h-8 w-8 items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] text-neutral-300 disabled:opacity-40"
           >
-            Fechar
+            ✕
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-2">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Nome da música ou link..."
-            className="min-h-[44px] rounded-lg border border-neutral-700 bg-neutral-950 px-3 text-neutral-100"
-          />
-
-          {!isAndroid && (
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-2.5">
+          <div className="flex gap-1.5">
             <input
-              type="url"
-              value={backendUrl}
-              onChange={(e) => setBackendUrl(e.target.value)}
-              placeholder="Backend local (ex: http://localhost:5000)"
-              className="min-h-[44px] rounded-lg border border-neutral-800 bg-neutral-950 px-3 text-[11px] text-neutral-400"
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cole link do YouTube, Instagram, TikTok..."
+              className="min-h-[42px] flex-1 rounded border border-white/[0.08] bg-[#0f0f11] px-3 text-neutral-100 placeholder:text-neutral-500"
             />
+            <button
+              type="button"
+              onClick={() => void handlePaste()}
+              className="min-h-[42px] shrink-0 rounded border border-white/[0.08] bg-[#1f1f24] px-3 font-medium text-neutral-200 active:bg-neutral-700"
+            >
+              Colar
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setMode('video')}
+              className={`min-h-[38px] rounded border font-medium ${
+                mode === 'video'
+                  ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+                  : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
+              }`}
+            >
+              Vídeo (MP4)
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setMode('audio')}
+              className={`min-h-[38px] rounded border font-medium ${
+                mode === 'audio'
+                  ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
+                  : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
+              }`}
+            >
+              Áudio (M4A/MP3)
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="self-start text-[11px] text-neutral-400 hover:text-neutral-200"
+          >
+            {showAdvanced ? '▾ Ocultar opções avançadas' : '▸ Opções avançadas (Cookies / API Cobalt)'}
+          </button>
+
+          {showAdvanced && (
+            <div className="flex flex-col gap-2 rounded border border-white/[0.08] bg-[#0f0f11] p-2.5">
+              <label className="flex flex-col gap-1 text-[11px] text-neutral-400">
+                API Cobalt ou Backend yt-dlp (opcional)
+                <input
+                  type="url"
+                  value={backendUrl}
+                  onChange={(e) => setBackendUrl(e.target.value)}
+                  placeholder="https://api.cobalt.tools ou http://localhost:5000"
+                  className="min-h-[36px] rounded border border-white/[0.08] bg-[#16161a] px-2.5 text-neutral-200"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-neutral-400">
+                Cookies Netscape (opcional, para vídeos com login)
+                <textarea
+                  rows={2}
+                  value={cookiesText}
+                  onChange={(e) => setCookiesText(e.target.value)}
+                  placeholder="# Netscape HTTP Cookie File..."
+                  className="rounded border border-white/[0.08] bg-[#16161a] p-2 font-mono text-[10px] text-neutral-200"
+                />
+              </label>
+            </div>
           )}
 
           <button
             type="submit"
-            disabled={!query.trim() || status === 'searching' || status === 'inserting'}
-            className="min-h-[44px] rounded-lg bg-emerald-600 px-3 font-semibold text-white disabled:opacity-40 active:bg-emerald-500"
+            disabled={!query.trim() || busy}
+            className="min-h-[42px] rounded bg-[#3b82f6] px-3 font-semibold text-white disabled:opacity-40 active:bg-[#2563eb]"
           >
-            {status === 'searching'
-              ? 'Buscando e baixando...'
+            {status === 'downloading'
+              ? 'Baixando mídia...'
               : status === 'inserting'
-                ? 'Inserindo na timeline...'
+                ? 'Adicionando à timeline...'
                 : 'Buscar e Adicionar à Timeline'}
           </button>
         </form>
 
-        {result && (
-          <div className="mt-3 flex items-center gap-2.5 rounded-lg border border-neutral-800 bg-neutral-950 p-2">
-            {result.coverUrl && (
-              <img
-                src={result.coverUrl}
-                alt={result.title}
-                className="h-12 w-12 shrink-0 rounded object-cover"
-              />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-semibold text-neutral-100">{result.title}</p>
-              <p className="truncate text-[11px] text-neutral-400">{result.author}</p>
-              {status === 'done' && (
-                <p className="text-[11px] text-emerald-400">Adicionado à trilha de áudio</p>
-              )}
-            </div>
+        {result && status === 'done' && (
+          <div className="mt-3 rounded border border-white/[0.08] bg-[#0f0f11] p-2.5">
+            <p className="truncate font-semibold text-neutral-100">{result.title}</p>
+            <p className="text-[11px] text-emerald-400">
+              Adicionado à trilha de {result.mode === 'video' ? 'vídeo' : 'áudio'} ({platformLabel(result.platform)})
+            </p>
           </div>
         )}
 
-        {error && <p className="mt-2 text-rose-400">{error}</p>}
+        {error && (
+          <div className="mt-2.5 rounded border border-rose-500/30 bg-rose-950/40 px-2.5 py-2 text-[11px] text-rose-200">
+            {error}
+          </div>
+        )}
       </div>
     </div>
   );

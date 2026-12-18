@@ -1,6 +1,6 @@
 [package]
 name = "frameflow"
-version = "0.5.3"
+version = "0.5.5"
 description = "FrameFlow Desktop Video Editor"
 authors = ["renn99"]
 edition = "2021"
