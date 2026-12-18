@@ -50,6 +50,11 @@ android {
             useLegacyPackaging = true
         }
     }
+    applicationVariants.all { variant ->
+        variant.outputs.all {
+            outputFileName = "FrameFlow-v${variant.versionName}-b${variant.versionCode}-android.apk"
+        }
+    }
 }
 
 dependencies {
