@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { useTimelineStore } from '../state/useTimelineStore';
 import type { Clip, TransitionType } from '../types/timeline';
+import { CloseIcon } from './Icons';
 
 interface TransitionPanelProps {
   clip: Clip | undefined;
@@ -8,14 +10,22 @@ interface TransitionPanelProps {
 
 const TRANSITION_OPTIONS: Array<{ type: TransitionType; label: string }> = [
   { type: 'none', label: 'Corte seco' },
-  { type: 'fade', label: 'Fade (Preto)' },
+  { type: 'fade', label: 'Fade preto' },
   { type: 'crossfade', label: 'Crossfade' },
-  { type: 'slide-left', label: 'Slide ◄' },
-  { type: 'slide-right', label: 'Slide ►' },
+  { type: 'slide-left', label: 'Deslizar esq.' },
+  { type: 'slide-right', label: 'Deslizar dir.' },
 ];
 
 export function TransitionPanel({ clip, onClose }: TransitionPanelProps) {
   const { setClipTransition } = useTimelineStore();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const currentType: TransitionType = clip?.transitionIn?.type ?? 'none';
   const currentDuration = clip?.transitionIn?.duration ?? 0.5;
@@ -35,19 +45,19 @@ export function TransitionPanel({ clip, onClose }: TransitionPanelProps) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-end bg-black/60 md:static md:inset-auto md:z-auto md:block md:bg-transparent"
+      className="fixed inset-0 z-50 flex items-end bg-black/70 md:static md:inset-auto md:z-auto md:block md:bg-transparent"
     >
       <div
         role="dialog"
         aria-label="Transições de vídeo"
-        className="w-full max-h-[75dvh] overflow-y-auto rounded-t-xl border-t border-white/[0.08] bg-[#16161a] px-3 pt-3 pb-[max(1.25rem,var(--safe-bottom))] text-xs text-neutral-100 md:max-h-[34dvh] md:rounded-none md:pb-3"
+        className="w-full max-h-[75dvh] overflow-y-auto border-t border-white/[0.09] bg-[#121311] px-3 pt-3 pb-[max(1.25rem,var(--safe-bottom))] text-xs text-[#F2F3F0] md:max-h-[34dvh] md:pb-3"
       >
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-neutral-100">Transições</span>
+            <span className="font-bold uppercase tracking-wider">Transições</span>
             {clip && (
-              <span className="font-mono text-[10px] text-neutral-400">
-                Entrada em {clip.startTime.toFixed(1)}s
+              <span className="text-[11px] tabular-nums text-[#9A9E96]">
+                {clip.startTime.toFixed(1)}s
               </span>
             )}
           </div>
@@ -55,15 +65,15 @@ export function TransitionPanel({ clip, onClose }: TransitionPanelProps) {
             type="button"
             onClick={onClose}
             aria-label="Fechar transições"
-            className="flex h-8 w-8 items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] text-xs text-neutral-300 active:bg-neutral-700"
+            className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-white/[0.09] bg-[#1A1C19] text-[#9A9E96] hover:text-[#F2F3F0]"
           >
-            ✕
+            <CloseIcon width={14} height={14} />
           </button>
         </div>
 
         {!clip ? (
-          <p className="py-2 text-[11px] text-neutral-400">
-            Selecione um clipe de vídeo na timeline (ou toque no ícone de junção entre clipes) para configurar a transição.
+          <p className="py-2 text-[11px] text-[#9A9E96]">
+            Selecione um clipe de vídeo ou toque na junção entre dois clipes.
           </p>
         ) : (
           <div className="flex flex-col gap-3">
@@ -75,10 +85,10 @@ export function TransitionPanel({ clip, onClose }: TransitionPanelProps) {
                     key={opt.type}
                     type="button"
                     onClick={() => handleSelectType(opt.type)}
-                    className={`min-h-[42px] rounded border px-2 text-[11px] font-medium transition-colors ${
+                    className={`min-h-[40px] rounded-[2px] border px-2 text-[11px] transition-colors ${
                       active
-                        ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-                        : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300 hover:bg-[#27272e]'
+                        ? 'border-[#FFB800] bg-[#FFB800] font-bold text-[#0B0C0A]'
+                        : 'border-white/[0.09] bg-[#1A1C19] text-[#9A9E96] hover:text-[#F2F3F0]'
                     }`}
                   >
                     {opt.label}
@@ -87,10 +97,10 @@ export function TransitionPanel({ clip, onClose }: TransitionPanelProps) {
               })}
             </div>
 
-            <label className="flex flex-col gap-1.5 text-[11px] text-neutral-300">
+            <label className="flex flex-col gap-1.5 text-[11px] text-[#9A9E96]">
               <div className="flex items-center justify-between">
-                <span>Duração da transição</span>
-                <span className="font-mono text-neutral-200">{currentDuration.toFixed(1)}s</span>
+                <span>Duração</span>
+                <span className="tabular-nums text-[#F2F3F0]">{currentDuration.toFixed(1)}s</span>
               </div>
               <input
                 type="range"
@@ -100,16 +110,16 @@ export function TransitionPanel({ clip, onClose }: TransitionPanelProps) {
                 disabled={currentType === 'none'}
                 value={currentDuration}
                 onChange={(e) => handleDurationChange(Number(e.target.value))}
-                className="accent-[#3b82f6] disabled:opacity-40"
+                className="accent-[#FFB800] disabled:opacity-40"
               />
             </label>
 
             <button
               type="button"
               onClick={onClose}
-              className="mt-1 flex min-h-[42px] w-full items-center justify-center rounded bg-[#3b82f6] text-xs font-semibold text-white active:bg-[#2563eb] md:hidden"
+              className="mt-1 flex min-h-[44px] w-full items-center justify-center rounded-[2px] bg-[#FFB800] text-xs font-bold text-[#0B0C0A] md:hidden"
             >
-              Aplicar e Fechar
+              Aplicar
             </button>
           </div>
         )}

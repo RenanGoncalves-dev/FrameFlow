@@ -5,6 +5,21 @@ import { isTauriDesktop } from '../engine/urlDownloader';
 import { useTimelineStore } from '../state/useTimelineStore';
 import { AudioLibraryModal } from './AudioLibraryModal';
 import { EffectsPanel } from './EffectsPanel';
+import {
+  AudioDetachIcon,
+  GaugeIcon,
+  LinkIcon,
+  MusicIcon,
+  PlusIcon,
+  ScissorsIcon,
+  SlidersIcon,
+  StickerIcon,
+  SubtitlesIcon,
+  TextIcon,
+  TransitionIcon,
+  TrashIcon,
+  VolumeIcon,
+} from './Icons';
 import { PipOverlayPanel } from './PipOverlayPanel';
 import { SpeedPanel } from './SpeedPanel';
 import { SubtitleEditor } from './SubtitleEditor';
@@ -15,6 +30,15 @@ import { YtAudioModal } from './YtAudioModal';
 
 interface ToolbarProps {
   openTransitionSignal?: number;
+}
+
+function guessVideoMime(filePath: string): string {
+  const lower = filePath.toLowerCase();
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  if (lower.endsWith('.mkv')) return 'video/x-matroska';
+  if (lower.endsWith('.avi')) return 'video/x-msvideo';
+  return 'video/mp4';
 }
 
 export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
@@ -50,7 +74,12 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
       project.tracks.some((t) => t.type === 'video' && !t.locked && t.clips.some((c) => c.id === selectedClip.id)),
   );
 
-  const probeAndAddVideoUrl = (sourceUrl: string, label: string, revokeOnFail = false) => {
+  const probeAndAddVideoUrl = (
+    sourceUrl: string,
+    label: string,
+    revokeOnFail = false,
+    desktopFilePath?: string,
+  ) => {
     const targetTrack = project.tracks.find((t) => t.type === 'video' && !t.locked);
     if (!targetTrack) {
       if (revokeOnFail) URL.revokeObjectURL(sourceUrl);
@@ -64,7 +93,13 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
 
     probe.onloadedmetadata = () => {
       const duration = Number.isFinite(probe.duration) && probe.duration > 0 ? probe.duration : 5;
-      console.log('[Toolbar] Video metadata loaded:', { label, sourceUrl, duration, width: probe.videoWidth, height: probe.videoHeight });
+      console.log('[Toolbar] Video metadata loaded:', {
+        label,
+        sourceUrl,
+        duration,
+        width: probe.videoWidth,
+        height: probe.videoHeight,
+      });
       probe.removeAttribute('src');
       probe.load();
       const trackEnd = targetTrack.clips.reduce(
@@ -88,6 +123,25 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
       probe.removeAttribute('src');
       probe.load();
       if (revokeOnFail) URL.revokeObjectURL(sourceUrl);
+
+      if (desktopFilePath) {
+        console.warn('[Toolbar][Desktop] Asset protocol failed, trying plugin:fs|read_file Blob fallback:', desktopFilePath);
+        void invoke<number[]>('plugin:fs|read_file', { path: desktopFilePath })
+          .then((bytes) => {
+            const u8 = new Uint8Array(bytes);
+            const blob = new Blob([u8], { type: guessVideoMime(desktopFilePath) });
+            const blobUrl = URL.createObjectURL(blob);
+            probeAndAddVideoUrl(blobUrl, label, true, undefined);
+          })
+          .catch((fsErr) => {
+            console.error('[Toolbar][Desktop] plugin:fs|read_file fallback failed:', fsErr);
+            setImportError(
+              `Não foi possível carregar este vídeo${code ? ` (código ${code}${msg ? `: ${msg}` : ''})` : ''}.`,
+            );
+          });
+        return;
+      }
+
       setImportError(
         `Não foi possível carregar este vídeo${code ? ` (código ${code}${msg ? `: ${msg}` : ''})` : ''}.`,
       );
@@ -109,7 +163,7 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
         if (!filePath) return;
         const assetUrl = convertFileSrc(filePath);
         console.log('[Toolbar][Desktop] Video selected via Tauri dialog:', { filePath, assetUrl });
-        probeAndAddVideoUrl(assetUrl, filePath, false);
+        probeAndAddVideoUrl(assetUrl, filePath, false, filePath);
         return;
       } catch (err) {
         console.warn('[Toolbar][Desktop] Tauri dialog failed, falling back to file input:', err);
@@ -130,19 +184,24 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
       probeAndAddVideoUrl(objectUrl, file.name, true);
     } catch (err) {
       console.error('[Toolbar] Video import error:', err);
-      setImportError('Erro inesperado ao importar o vídeo.');
+      setImportError('Erro ao importar o vídeo.');
     }
   };
+
+  const btnBase =
+    'flex h-12 min-w-[56px] shrink-0 flex-col items-center justify-center gap-1 rounded-[2px] border px-2 text-[10px] font-medium transition-colors disabled:opacity-35';
+  const btnIdle = 'border-white/[0.09] bg-[#1A1C19] text-[#F2F3F0] hover:bg-[#242722]';
+  const btnActive = 'border-[#FFB800] bg-[#FFB800]/15 text-[#FFB800]';
 
   return (
     <>
       {importError && (
-        <div className="flex items-center justify-between gap-2 border-t border-rose-800/60 bg-rose-950/70 px-3 py-1.5 text-xs text-rose-200">
+        <div className="flex items-center justify-between gap-2 border-t border-[#FF3B30]/40 bg-[#FF3B30]/15 px-3 py-1.5 text-[11px] text-[#F2F3F0]">
           <span className="truncate">{importError}</span>
           <button
             type="button"
             onClick={() => setImportError(null)}
-            className="shrink-0 rounded px-2 py-1 font-semibold text-rose-100 active:bg-rose-800"
+            className="shrink-0 rounded-[2px] border border-[#FF3B30]/40 bg-[#121311] px-2 py-0.5 text-[10px] font-bold text-[#F2F3F0]"
           >
             OK
           </button>
@@ -175,7 +234,8 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
       {activePanel === 'yt' && (
         <YtAudioModal onClose={() => setActivePanel(null)} />
       )}
-      <footer className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto border-t border-white/[0.08] bg-[#16161a] px-2 py-1.5 md:justify-center md:gap-1.5">
+
+      <footer className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto border-t border-white/[0.09] bg-[#121311] px-2 py-1.5 md:justify-center md:gap-1.5">
         <input
           ref={fileInputRef}
           type="file"
@@ -187,47 +247,43 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
         <button
           type="button"
           onClick={() => void handleOpenVideoPicker()}
-          className="flex h-11 min-w-[54px] shrink-0 flex-col items-center justify-center rounded border border-[#3b82f6]/40 bg-[#3b82f6] px-2.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#2563eb] active:bg-[#1d4ed8]"
+          className="flex h-12 min-w-[58px] shrink-0 flex-col items-center justify-center gap-1 rounded-[2px] border border-[#FFB800] bg-[#FFB800] px-2.5 text-[10px] font-bold text-[#0B0C0A] transition-opacity hover:opacity-90 active:opacity-80"
         >
-          <span className="text-xs leading-none">+</span>
-          <span className="mt-0.5 whitespace-nowrap">Mídia</span>
+          <PlusIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Mídia</span>
         </button>
 
         <button
           type="button"
           disabled={!selectedClip}
           onClick={() => selectedClip && splitClipAtCurrentTime(selectedClip.id)}
-          className="flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-2 text-[10px] font-medium text-neutral-200 disabled:opacity-35 active:bg-[#2a2a31]"
+          className={`${btnBase} ${btnIdle}`}
         >
-          <span className="text-xs leading-none">✂</span>
-          <span className="mt-0.5 whitespace-nowrap">Corte</span>
+          <ScissorsIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Corte</span>
         </button>
 
         <button
           type="button"
           disabled={!selectedClip}
           onClick={() => setActivePanel((prev) => (prev === 'speed' ? null : 'speed'))}
-          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium disabled:opacity-35 ${
-            activePanel === 'speed'
-              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
-          }`}
+          aria-pressed={activePanel === 'speed'}
+          className={`${btnBase} ${activePanel === 'speed' ? btnActive : btnIdle}`}
         >
-          <span className="font-mono text-[11px] leading-none">{selectedClip ? `${selectedClip.speed}x` : '1x'}</span>
-          <span className="mt-0.5 whitespace-nowrap">Vel.</span>
+          <GaugeIcon width={15} height={15} />
+          <span className="whitespace-nowrap tabular-nums">
+            {selectedClip ? `${selectedClip.speed}x` : 'Vel.'}
+          </span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel((prev) => (prev === 'volume' ? null : 'volume'))}
-          className={`flex h-11 min-w-[54px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
-            activePanel === 'volume'
-              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
-          }`}
+          aria-pressed={activePanel === 'volume'}
+          className={`${btnBase} ${activePanel === 'volume' ? btnActive : btnIdle}`}
         >
-          <span className="text-xs leading-none">🔊</span>
-          <span className="mt-0.5 whitespace-nowrap">Volume</span>
+          <VolumeIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Volume</span>
         </button>
 
         <button
@@ -235,112 +291,91 @@ export function Toolbar({ openTransitionSignal = 0 }: ToolbarProps) {
           disabled={!canDetachAudio}
           onClick={() => selectedClip && detachAudio(selectedClip.id)}
           title="Separar áudio do vídeo"
-          className="flex h-11 min-w-[58px] shrink-0 flex-col items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-2 text-[10px] font-medium text-neutral-200 disabled:opacity-35 active:bg-[#2a2a31]"
+          className={`${btnBase} min-w-[62px] ${btnIdle}`}
         >
-          <span className="text-xs leading-none">♫</span>
-          <span className="mt-0.5 whitespace-nowrap">Sep. Áudio</span>
+          <AudioDetachIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Separar</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel((prev) => (prev === 'text' ? null : 'text'))}
-          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
-            activePanel === 'text'
-              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
-          }`}
+          aria-pressed={activePanel === 'text'}
+          className={`${btnBase} ${activePanel === 'text' ? btnActive : btnIdle}`}
         >
-          <span className="text-xs font-bold leading-none">T</span>
-          <span className="mt-0.5 whitespace-nowrap">Texto</span>
+          <TextIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Texto</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel((prev) => (prev === 'pip' ? null : 'pip'))}
-          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
-            activePanel === 'pip'
-              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
-          }`}
+          aria-pressed={activePanel === 'pip'}
+          className={`${btnBase} ${activePanel === 'pip' ? btnActive : btnIdle}`}
         >
-          <span className="text-xs leading-none">🖼</span>
-          <span className="mt-0.5 whitespace-nowrap">Sticker</span>
+          <StickerIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Imagem</span>
         </button>
 
         <button
           type="button"
           disabled={!selectedClip}
           onClick={() => setActivePanel((prev) => (prev === 'effects' ? null : 'effects'))}
-          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium disabled:opacity-35 ${
-            activePanel === 'effects' && selectedClip
-              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
-          }`}
+          aria-pressed={activePanel === 'effects' && Boolean(selectedClip)}
+          className={`${btnBase} ${activePanel === 'effects' && selectedClip ? btnActive : btnIdle}`}
         >
-          <span className="text-xs leading-none">◐</span>
-          <span className="mt-0.5 whitespace-nowrap">Filtros</span>
+          <SlidersIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Filtros</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel((prev) => (prev === 'transitions' ? null : 'transitions'))}
-          className={`flex h-11 min-w-[56px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
-            activePanel === 'transitions'
-              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
-          }`}
+          aria-pressed={activePanel === 'transitions'}
+          className={`${btnBase} min-w-[64px] ${activePanel === 'transitions' ? btnActive : btnIdle}`}
         >
-          <span className="text-xs leading-none">⇄</span>
-          <span className="mt-0.5 whitespace-nowrap">Transições</span>
+          <TransitionIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Transições</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel((prev) => (prev === 'subtitles' ? null : 'subtitles'))}
-          className={`flex h-11 min-w-[56px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
-            activePanel === 'subtitles'
-              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
-          }`}
+          aria-pressed={activePanel === 'subtitles'}
+          className={`${btnBase} min-w-[60px] ${activePanel === 'subtitles' ? btnActive : btnIdle}`}
         >
-          <span className="text-xs leading-none">💬</span>
-          <span className="mt-0.5 whitespace-nowrap">Legendas</span>
+          <SubtitlesIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Legendas</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel((prev) => (prev === 'audio' ? null : 'audio'))}
-          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
-            activePanel === 'audio'
-              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
-          }`}
+          aria-pressed={activePanel === 'audio'}
+          className={`${btnBase} ${activePanel === 'audio' ? btnActive : btnIdle}`}
         >
-          <span className="text-xs leading-none">♪</span>
-          <span className="mt-0.5 whitespace-nowrap">Música</span>
+          <MusicIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Música</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel((prev) => (prev === 'yt' ? null : 'yt'))}
-          className={`flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border px-2 text-[10px] font-medium ${
-            activePanel === 'yt'
-              ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-              : 'border-white/[0.08] bg-[#1f1f24] text-neutral-200'
-          }`}
+          aria-pressed={activePanel === 'yt'}
+          className={`${btnBase} ${activePanel === 'yt' ? btnActive : btnIdle}`}
         >
-          <span className="text-xs leading-none">⇣</span>
-          <span className="mt-0.5 whitespace-nowrap">Link</span>
+          <LinkIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Link</span>
         </button>
 
         <button
           type="button"
           disabled={!selectedClip}
           onClick={() => selectedClip && removeClip(selectedClip.id)}
-          className="flex h-11 min-w-[52px] shrink-0 flex-col items-center justify-center rounded border border-rose-500/30 bg-rose-950/40 px-2 text-[10px] font-medium text-rose-300 disabled:opacity-35 active:bg-rose-900/60"
+          className="flex h-12 min-w-[56px] shrink-0 flex-col items-center justify-center gap-1 rounded-[2px] border border-[#FF3B30]/40 bg-[#FF3B30]/10 px-2 text-[10px] font-medium text-[#FF3B30] transition-colors hover:bg-[#FF3B30]/20 disabled:opacity-35"
         >
-          <span className="text-xs leading-none">✕</span>
-          <span className="mt-0.5 whitespace-nowrap">Excluir</span>
+          <TrashIcon width={15} height={15} />
+          <span className="whitespace-nowrap">Excluir</span>
         </button>
       </footer>
     </>

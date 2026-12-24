@@ -45,19 +45,19 @@ export function LocalAudioPicker({ busy, onPicked, onError }: LocalAudioPickerPr
         type="button"
         disabled={busy}
         onClick={() => void handleOpenPicker()}
-        className="min-h-[44px] w-full rounded-lg border border-neutral-700 bg-neutral-800 px-3 font-semibold text-neutral-100 disabled:opacity-40 active:bg-neutral-700"
+        className="min-h-[42px] w-full rounded-[2px] border border-white/[0.09] bg-[#1A1C19] px-3 font-semibold text-[#F2F3F0] hover:bg-[#242722] disabled:opacity-35"
       >
-        Minha Biblioteca (Selecionar Áudio)
+        Selecionar áudio do dispositivo
       </button>
       {permissionDenied && (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-700/50 bg-amber-950/40 px-2.5 py-2 text-[11px] text-amber-200">
-          <span>Acesso aos arquivos de mídia é necessário para importar áudios.</span>
+        <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[#FFB800]/50 bg-[#1A1C19] px-2.5 py-2 text-[11px] text-[#F2F3F0]">
+          <span>Libere o acesso aos arquivos para importar áudios.</span>
           <button
             type="button"
             onClick={() => void handleOpenPicker()}
-            className="min-h-[36px] shrink-0 rounded bg-amber-600 px-2.5 font-semibold text-white active:bg-amber-500"
+            className="min-h-[34px] shrink-0 rounded-[2px] bg-[#FFB800] px-2.5 font-bold text-[#0B0C0A]"
           >
-            Permitir Acesso
+            Permitir
           </button>
         </div>
       )}

@@ -1,10 +1,11 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useTimelineStore } from '../state/useTimelineStore';
 import {
   exportTimelineAsTemplate,
   parseTemplateFile,
   type EditTemplate,
 } from '../templates/templateSerializer';
+import { CloseIcon } from './Icons';
 
 interface TemplateModalProps {
   onClose: () => void;
@@ -18,6 +19,14 @@ export function TemplateModal({ onClose }: TemplateModalProps) {
 
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const handleSaveTemplate = () => {
     setError(null);
@@ -85,16 +94,26 @@ export function TemplateModal({ onClose }: TemplateModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-      <div className="w-full max-w-sm rounded-lg border border-white/[0.08] bg-[#16161a] p-4 text-xs text-neutral-100">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 md:items-center md:p-4"
+    >
+      <div
+        role="dialog"
+        aria-label="Templates JSON"
+        className="w-full max-w-sm border border-white/[0.09] bg-[#121311] p-4 pb-[max(1.25rem,var(--safe-bottom))] text-xs text-[#F2F3F0] md:pb-4"
+      >
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Templates (.json)</h2>
+          <h2 className="text-xs font-bold uppercase tracking-wider">Templates (.json)</h2>
           <button
             type="button"
             onClick={onClose}
-            className="h-8 rounded border border-white/[0.08] bg-[#1f1f24] px-2.5 text-[11px] text-neutral-300 active:text-white"
+            aria-label="Fechar templates"
+            className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-white/[0.09] bg-[#1A1C19] text-[#9A9E96] hover:text-[#F2F3F0]"
           >
-            Fechar
+            <CloseIcon width={14} height={14} />
           </button>
         </div>
 
@@ -120,38 +139,39 @@ export function TemplateModal({ onClose }: TemplateModalProps) {
             value={templateName}
             onChange={(e) => setTemplateName(e.target.value)}
             placeholder="Nome do template"
-            className="min-h-[44px] rounded-lg border border-neutral-700 bg-neutral-950 px-3 text-neutral-100"
+            aria-label="Nome do template"
+            className="min-h-[42px] rounded-[2px] border border-white/[0.09] bg-[#0B0C0A] px-3 text-[#F2F3F0]"
           />
           <button
             type="button"
             disabled={project.duration <= 0}
             onClick={handleSaveTemplate}
-            className="min-h-[44px] rounded-lg bg-indigo-600 px-3 font-semibold text-white disabled:opacity-40 active:bg-indigo-500"
+            className="min-h-[44px] rounded-[2px] bg-[#FFB800] px-3 font-bold text-[#0B0C0A] disabled:opacity-35"
           >
-            Salvar Timeline como Template (.json)
+            Salvar timeline como JSON
           </button>
         </div>
 
-        <div className="border-t border-neutral-800 pt-3">
+        <div className="border-t border-white/[0.09] pt-3">
           <button
             type="button"
             onClick={() => jsonInputRef.current?.click()}
-            className="min-h-[44px] w-full rounded-lg bg-neutral-800 px-3 font-semibold text-neutral-100 active:bg-neutral-700"
+            className="min-h-[44px] w-full rounded-[2px] border border-white/[0.09] bg-[#1A1C19] px-3 font-semibold text-[#F2F3F0] hover:bg-[#242722]"
           >
-            Importar Template (.json)
+            Importar template (.json)
           </button>
           {pendingTemplate && (
             <button
               type="button"
               onClick={() => videoInputRef.current?.click()}
-              className="mt-2 min-h-[44px] w-full rounded-lg bg-amber-600 px-3 font-semibold text-white active:bg-amber-500"
+              className="mt-2 min-h-[44px] w-full rounded-[2px] bg-[#FFB800] px-3 font-bold text-[#0B0C0A]"
             >
               Selecionar vídeos para &quot;{pendingTemplate.name}&quot;
             </button>
           )}
         </div>
 
-        {error && <p className="mt-2 text-rose-400">{error}</p>}
+        {error && <p className="mt-2 text-[#FF3B30]">{error}</p>}
       </div>
     </div>
   );

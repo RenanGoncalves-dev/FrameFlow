@@ -12,7 +12,7 @@ const STAGE_LABEL: Record<AutoSubtitleProgress['stage'], string> = {
   extracting: 'Extraindo áudio 16kHz...',
   downloading: 'Baixando modelo Whisper...',
   transcribing: 'Transcrevendo fala...',
-  done: 'Legendas geradas!',
+  done: 'Legendas adicionadas.',
   error: 'Erro na transcrição',
 };
 
@@ -73,14 +73,14 @@ export function AutoSubtitlePanel({ selectedClip }: AutoSubtitlePanelProps) {
   };
 
   return (
-    <div className="mb-2.5 flex flex-col gap-1.5 rounded-lg border border-neutral-800 bg-neutral-950 p-2">
+    <div className="mb-2.5 flex flex-col gap-1.5 rounded-[2px] border border-white/[0.09] bg-[#0B0C0A] p-2">
       <div className="flex items-center gap-2">
         <select
           value={language}
           disabled={busy}
           onChange={(e) => setLanguage(e.target.value as 'pt' | 'en')}
           aria-label="Idioma da transcrição"
-          className="min-h-[44px] rounded-md border border-neutral-700 bg-neutral-900 px-2 text-neutral-100"
+          className="min-h-[40px] rounded-[2px] border border-white/[0.09] bg-[#1A1C19] px-2 text-[#F2F3F0]"
         >
           <option value="pt">PT</option>
           <option value="en">EN</option>
@@ -89,24 +89,24 @@ export function AutoSubtitlePanel({ selectedClip }: AutoSubtitlePanelProps) {
           type="button"
           disabled={busy || !subtitleTrack}
           onClick={() => void handleGenerate()}
-          className="min-h-[44px] flex-1 rounded-md bg-indigo-600 px-3 font-semibold text-white disabled:opacity-40 active:bg-indigo-500"
+          className="min-h-[40px] flex-1 rounded-[2px] border border-[#FFB800]/50 bg-[#1A1C19] px-3 font-semibold text-[#FFB800] hover:bg-[#242722] disabled:opacity-35"
         >
-          {busy ? STAGE_LABEL[progress.stage] : 'Gerar Legendas (IA Local)'}
+          {busy ? STAGE_LABEL[progress.stage] : 'Transcrever áudio (Whisper local)'}
         </button>
       </div>
 
       {busy && (
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-800">
+        <div className="h-1 w-full overflow-hidden bg-[#1A1C19]">
           <div
-            className="h-full bg-indigo-500 transition-all duration-200"
+            className="h-full bg-[#FFB800] transition-all duration-200"
             style={{ width: `${Math.max(5, progress.percent)}%` }}
           />
         </div>
       )}
       {progress.stage === 'done' && !error && (
-        <p className="text-[11px] text-emerald-400">{STAGE_LABEL.done}</p>
+        <p className="text-[11px] text-[#FFB800]">{STAGE_LABEL.done}</p>
       )}
-      {error && <p className="text-[11px] text-rose-400">{error}</p>}
+      {error && <p className="text-[11px] text-[#FF3B30]">{error}</p>}
     </div>
   );
 }

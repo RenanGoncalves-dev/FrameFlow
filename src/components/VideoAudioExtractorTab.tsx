@@ -42,16 +42,16 @@ export function VideoAudioExtractorTab({
         onChange={(e) => void handleExtractFile(e)}
         className="hidden"
       />
-      <p className="text-neutral-400">
-        Extraia a faixa de áudio de qualquer vídeo MP4/WebM direto para a trilha de áudio.
+      <p className="text-[#9A9E96]">
+        Puxe o áudio de um vídeo MP4 ou WebM direto para a faixa AUD.
       </p>
       <button
         type="button"
         disabled={busy}
         onClick={() => videoInputRef.current?.click()}
-        className="min-h-[44px] w-full rounded-lg bg-emerald-600 px-4 font-semibold text-white disabled:opacity-40 active:bg-emerald-500"
+        className="min-h-[44px] w-full rounded-[2px] bg-[#FFB800] px-4 font-bold text-[#0B0C0A] disabled:opacity-35"
       >
-        {busy ? 'Decodificando áudio...' : 'Selecionar Vídeo da Galeria'}
+        {busy ? 'Extraindo áudio...' : 'Selecionar vídeo'}
       </button>
     </div>
   );

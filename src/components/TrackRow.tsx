@@ -2,6 +2,7 @@ import { useRef, type PointerEvent } from 'react';
 import type { Clip, Track } from '../types/timeline';
 import { AudioWaveform } from './AudioWaveform';
 import { ClipThumbnails } from './ClipThumbnails';
+import { TransitionIcon, VolumeMuteIcon } from './Icons';
 
 interface TrackRowProps {
   track: Track;
@@ -16,11 +17,11 @@ interface TrackRowProps {
 }
 
 const TRACK_COLORS: Record<Track['type'], string> = {
-  video: 'bg-[#1f2937] border-[#3b82f6]/50',
-  overlay: 'bg-[#1b2838] border-sky-500/40',
-  audio: 'bg-[#162822] border-emerald-500/40',
-  text: 'bg-[#2a1f33] border-purple-500/40',
-  subtitle: 'bg-[#292218] border-amber-500/40',
+  video: 'bg-[#1D201B] border-[#FFB800]/45',
+  overlay: 'bg-[#181B18] border-white/25',
+  audio: 'bg-[#161915] border-[#9A9E96]/45',
+  text: 'bg-[#1A1C19] border-white/30',
+  subtitle: 'bg-[#151614] border-white/20',
 };
 
 const TRACK_LABELS: Record<Track['type'], string> = {
@@ -69,16 +70,17 @@ export function TrackRow({
   };
 
   return (
-    <div className="flex h-12 items-center border-b border-white/[0.08] bg-[#0f0f11] sm:h-14">
-      <div className="sticky left-0 z-10 flex h-full w-20 shrink-0 items-center justify-between border-r border-white/[0.08] bg-[#16161a] px-1.5 sm:w-24">
-        <span className="text-[10px] font-semibold tracking-wider text-neutral-400">{TRACK_LABELS[track.type]}</span>
+    <div className="flex h-12 items-center border-b border-white/[0.09] bg-[#0B0C0A] sm:h-14">
+      <div className="sticky left-0 z-10 flex h-full w-20 shrink-0 items-center justify-between border-r border-white/[0.09] bg-[#121311] px-1.5 sm:w-24">
+        <span className="text-[10px] font-bold tracking-wider text-[#F2F3F0]">{TRACK_LABELS[track.type]}</span>
         <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => onToggleMute(track.id)}
-            aria-label="Silenciar trilha"
-            className={`flex min-h-[38px] min-w-[26px] items-center justify-center rounded text-[10px] font-bold sm:min-h-[44px] sm:min-w-[28px] ${
-              track.muted ? 'text-rose-400' : 'text-neutral-400'
+            aria-label={`Silenciar trilha ${TRACK_LABELS[track.type]}`}
+            aria-pressed={track.muted}
+            className={`flex min-h-[38px] min-w-[26px] items-center justify-center rounded-[2px] text-[10px] font-bold transition-colors sm:min-h-[44px] sm:min-w-[28px] ${
+              track.muted ? 'bg-[#FF3B30]/20 text-[#FF3B30]' : 'text-[#9A9E96] hover:text-[#F2F3F0]'
             }`}
           >
             M
@@ -86,9 +88,10 @@ export function TrackRow({
           <button
             type="button"
             onClick={() => onToggleLock(track.id)}
-            aria-label="Bloquear trilha"
-            className={`flex min-h-[38px] min-w-[26px] items-center justify-center rounded text-[10px] font-bold sm:min-h-[44px] sm:min-w-[28px] ${
-              track.locked ? 'text-amber-400' : 'text-neutral-400'
+            aria-label={`Bloquear trilha ${TRACK_LABELS[track.type]}`}
+            aria-pressed={track.locked}
+            className={`flex min-h-[38px] min-w-[26px] items-center justify-center rounded-[2px] text-[10px] font-bold transition-colors sm:min-h-[44px] sm:min-w-[28px] ${
+              track.locked ? 'bg-[#FFB800]/20 text-[#FFB800]' : 'text-[#9A9E96] hover:text-[#F2F3F0]'
             }`}
           >
             L
@@ -102,6 +105,7 @@ export function TrackRow({
           const left = clip.startTime * pxPerSecond;
           const width = Math.max(36, clip.duration * pxPerSecond);
           const hasTransition = Boolean(clip.transitionIn && clip.transitionIn.type !== 'none');
+          const isMutedOrDetached = Boolean(clip.muted || clip.audioDetached || (clip.volume ?? 1) === 0);
 
           return (
             <div key={clip.id}>
@@ -113,9 +117,9 @@ export function TrackRow({
                 onPointerUp={endDrag}
                 onPointerCancel={endDrag}
                 style={{ left: `${left}px`, width: `${width}px` }}
-                className={`absolute top-1 bottom-1 flex min-h-[38px] touch-none select-none items-center overflow-hidden rounded border pl-2 pr-3 text-left text-[11px] font-medium text-neutral-100 sm:top-1.5 sm:bottom-1.5 sm:min-h-[42px] ${
+                className={`absolute top-1 bottom-1 flex min-h-[38px] touch-none select-none items-center overflow-hidden rounded-[2px] border pl-2 pr-3 text-left text-[10px] font-medium text-[#F2F3F0] sm:top-1.5 sm:bottom-1.5 sm:min-h-[42px] ${
                   TRACK_COLORS[track.type]
-                } ${isSelected ? 'ring-1 ring-[#3b82f6] border-[#3b82f6]' : 'opacity-95'}`}
+                } ${isSelected ? 'border-[#FFB800] ring-1 ring-[#FFB800]' : ''}`}
               >
                 {track.type === 'video' && clip.sourceUrl && (
                   <ClipThumbnails clipId={clip.id} sourceUrl={clip.sourceUrl} duration={clip.duration} />
@@ -123,17 +127,19 @@ export function TrackRow({
                 {track.type === 'audio' && clip.sourceUrl && (
                   <AudioWaveform clipId={clip.id} sourceUrl={clip.sourceUrl} width={width} />
                 )}
-                <span className="relative z-10 truncate font-mono text-[10px]">
+                <span className="relative z-10 truncate tabular-nums">
                   {clip.overlay
-                    ? `Imagem (${clip.duration.toFixed(1)}s)`
-                    : (clip.freeText?.text ?? clip.subtitleText ?? `${clip.duration.toFixed(1)}s (${clip.speed}x)`)}
+                    ? `IMG ${clip.duration.toFixed(1)}s`
+                    : (clip.freeText?.text ?? clip.subtitleText ?? `${clip.duration.toFixed(1)}s · ${clip.speed}x`)}
                 </span>
                 {(track.type === 'video' || track.type === 'audio') &&
-                  (clip.muted || clip.audioDetached || (clip.volume ?? 1) !== 1) && (
-                    <span className="relative z-10 ml-1.5 shrink-0 rounded bg-black/40 px-1 py-0.5 font-mono text-[9px] text-neutral-200">
-                      {clip.muted || clip.audioDetached || (clip.volume ?? 1) === 0
-                        ? '🔇'
-                        : `${Math.round((clip.volume ?? 1) * 100)}%`}
+                  (isMutedOrDetached || (clip.volume ?? 1) !== 1) && (
+                    <span className="relative z-10 ml-1.5 inline-flex shrink-0 items-center rounded-[2px] border border-white/[0.09] bg-[#0B0C0A]/80 px-1 py-0.5 text-[9px] tabular-nums text-[#F2F3F0]">
+                      {isMutedOrDetached ? (
+                        <VolumeMuteIcon width={10} height={10} />
+                      ) : (
+                        `${Math.round((clip.volume ?? 1) * 100)}%`
+                      )}
                     </span>
                   )}
                 {(track.type === 'subtitle' || track.type === 'text' || track.type === 'overlay') && !track.locked && (
@@ -141,7 +147,7 @@ export function TrackRow({
                     onPointerDown={(e) => startDrag(e, clip, 'resize')}
                     onPointerMove={onMoveDrag}
                     onPointerUp={endDrag}
-                    className="absolute top-0 right-0 bottom-0 w-5 cursor-ew-resize bg-white/20 sm:w-3"
+                    className="absolute top-0 right-0 bottom-0 w-5 cursor-ew-resize border-l border-white/20 bg-white/10 sm:w-2.5"
                   />
                 )}
               </div>
@@ -156,14 +162,14 @@ export function TrackRow({
                     onSelectClip(clip.id);
                     onOpenTransition();
                   }}
-                  style={{ left: `${Math.max(0, left - 10)}px` }}
-                  className={`absolute top-1/2 z-20 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded border text-[9px] font-bold transition-colors ${
+                  style={{ left: `${Math.max(0, left - 11)}px` }}
+                  className={`absolute top-1/2 z-20 flex h-[22px] w-[22px] -translate-y-1/2 items-center justify-center rounded-[2px] border transition-colors ${
                     hasTransition
-                      ? 'border-[#3b82f6] bg-[#3b82f6] text-white'
-                      : 'border-white/20 bg-[#1f1f24] text-neutral-300 hover:border-white/40'
+                      ? 'border-[#FFB800] bg-[#FFB800] text-[#0B0C0A]'
+                      : 'border-white/20 bg-[#1A1C19] text-[#F2F3F0] hover:border-[#FFB800]'
                   }`}
                 >
-                  ⇄
+                  <TransitionIcon width={12} height={12} />
                 </button>
               )}
             </div>

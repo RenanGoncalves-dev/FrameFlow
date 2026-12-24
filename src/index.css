@@ -1,6 +1,17 @@
 @import "tailwindcss";
 
 :root {
+  --ff-bg: #0B0C0A;
+  --ff-surface: #121311;
+  --ff-control: #1A1C19;
+  --ff-control-hover: #242722;
+  --ff-border: rgba(255, 255, 255, 0.09);
+  --ff-text: #F2F3F0;
+  --ff-text-muted: #9A9E96;
+  --ff-signal: #FFB800;
+  --ff-signal-ink: #0B0C0A;
+  --ff-danger: #FF3B30;
+
   --safe-top: max(env(safe-area-inset-top, 0px), var(--android-safe-top, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--android-safe-bottom, 0px));
   --safe-left: max(env(safe-area-inset-left, 0px), var(--android-safe-left, 0px));
@@ -13,7 +24,29 @@ body,
   height: 100%;
   width: 100%;
   overflow-x: hidden;
+  background-color: var(--ff-bg);
+  color: var(--ff-text);
+  font-family: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
   -webkit-tap-highlight-color: transparent;
+}
+
+button,
+select,
+input[type="range"],
+input[type="color"] {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled,
+input:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ff-signal);
+  outline-offset: -2px;
 }
 
 .app-safe-shell {
@@ -21,6 +54,8 @@ body,
   max-height: 100dvh;
   width: 100%;
   overflow-x: hidden;
+  background-color: var(--ff-bg);
+  color: var(--ff-text);
   padding-top: var(--safe-top);
   padding-bottom: var(--safe-bottom);
   padding-left: var(--safe-left);
@@ -34,4 +69,15 @@ body,
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

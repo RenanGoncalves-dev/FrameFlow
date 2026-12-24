@@ -146,6 +146,11 @@ export function createPreviewRenderer(canvas: HTMLCanvasElement): PreviewRendere
 
         const tr = interpolateKeyframes(clip.keyframes, localTime);
         let { scale, x: offX, y: offY } = tr;
+        if (clip.crop) {
+          scale *= Math.max(1, Math.min(3, clip.crop.scale));
+          offX += clip.crop.x * 2;
+          offY -= clip.crop.y * 2;
+        }
         if (clip.stabilized) {
           scale *= 1.12;
           stabX += (Math.sin(localTime * 3.1) * 0.015 - stabX) * 0.15;

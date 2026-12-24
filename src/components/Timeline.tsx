@@ -60,22 +60,22 @@ export function Timeline({ onOpenTransition }: TimelineProps) {
   const playheadLeft = headerWidth + currentTime * PX_PER_SECOND;
 
   return (
-    <section className="flex h-32 shrink-0 flex-col border-t border-white/[0.08] bg-[#16161a] sm:h-44 md:h-52">
+    <section className="flex h-32 shrink-0 flex-col border-t border-white/[0.09] bg-[#121311] sm:h-44 md:h-52">
       <div ref={scrollRef} className="relative flex-1 touch-pan-x touch-pan-y overflow-x-auto overflow-y-auto">
         <div style={{ width: `${headerWidth + totalWidth}px` }} className="relative min-h-full">
           <div
             onPointerDown={seekFromPointer}
-            className="sticky top-0 z-20 flex h-7 touch-none cursor-pointer items-center border-b border-white/[0.08] bg-[#16161a]"
+            className="sticky top-0 z-20 flex h-7 touch-none cursor-pointer items-center border-b border-white/[0.09] bg-[#121311]"
           >
-            <div className="sticky left-0 z-30 flex h-full w-20 shrink-0 items-center border-r border-white/[0.08] bg-[#16161a] px-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-400 sm:w-24">
-              Tracks
+            <div className="sticky left-0 z-30 flex h-full w-20 shrink-0 items-center border-r border-white/[0.09] bg-[#121311] px-2 text-[10px] font-bold uppercase tracking-wider text-[#9A9E96] sm:w-24">
+              Faixas
             </div>
             <div className="relative h-full flex-1">
               {Array.from({ length: Math.ceil(totalWidth / PX_PER_SECOND) + 1 }).map((_, sec) => (
                 <span
                   key={sec}
                   style={{ left: `${sec * PX_PER_SECOND}px` }}
-                  className="absolute bottom-1 border-l border-white/[0.08] pl-1 font-mono text-[10px] text-neutral-500"
+                  className="absolute bottom-1 border-l border-white/[0.09] pl-1 text-[10px] tabular-nums text-[#9A9E96]"
                 >
                   {sec}s
                 </span>
@@ -86,8 +86,10 @@ export function Timeline({ onOpenTransition }: TimelineProps) {
           <div
             ref={playheadRef}
             style={{ left: `${playheadLeft}px` }}
-            className="pointer-events-none absolute top-0 bottom-0 z-30 w-0.5 bg-[#3b82f6]"
-          />
+            className="pointer-events-none absolute top-0 bottom-0 z-30 w-px bg-[#FFB800]"
+          >
+            <span className="absolute -left-[3px] top-0 h-[7px] w-[7px] bg-[#FFB800]" />
+          </div>
 
           {project.tracks.map((track) => {
             const snapMoveStart = (clipId: string, rawStart: number, clipDuration: number) => {

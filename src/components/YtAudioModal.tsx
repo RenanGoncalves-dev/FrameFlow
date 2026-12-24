@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   DownloadError,
   detectPlatform,
@@ -10,6 +10,7 @@ import {
   type DownloadedMediaResult,
 } from '../engine/urlDownloader';
 import { useTimelineStore } from '../state/useTimelineStore';
+import { CloseIcon } from './Icons';
 
 interface YtAudioModalProps {
   onClose: () => void;
@@ -43,12 +44,20 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
   const platform = detectPlatform(query);
   const busy = status === 'downloading' || status === 'inserting';
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
   const handlePaste = async () => {
     try {
       const text = await navigator.clipboard.readText();
       if (text) setQuery(text.trim());
     } catch {
-      setError('Não foi possível acessar a área de transferência.');
+      setError('Não foi possível ler a área de transferência.');
     }
   };
 
@@ -113,18 +122,18 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
       onClick={(e) => {
         if (!busy && e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 md:items-center md:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 md:items-center md:p-4"
     >
       <div
         role="dialog"
-        aria-label="Importar de Link"
-        className="w-full max-w-md max-h-[82dvh] overflow-y-auto rounded-t-xl border border-white/[0.08] bg-[#16161a] px-4 pt-4 pb-[max(1.25rem,var(--safe-bottom))] text-xs text-neutral-100 md:rounded-lg md:pb-4"
+        aria-label="Importar de link"
+        className="w-full max-w-md max-h-[82dvh] overflow-y-auto border border-white/[0.09] bg-[#121311] px-4 pt-4 pb-[max(1.25rem,var(--safe-bottom))] text-xs text-[#F2F3F0] md:pb-4"
       >
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold">Importar de Link</h2>
+            <h2 className="text-xs font-bold uppercase tracking-wider">Importar de link</h2>
             {query.trim() && (
-              <span className="rounded border border-white/[0.08] bg-[#1f1f24] px-1.5 py-0.5 text-[10px] font-medium text-[#3b82f6]">
+              <span className="rounded-[2px] border border-[#FFB800]/50 bg-[#1A1C19] px-1.5 py-0.5 text-[10px] font-medium text-[#FFB800]">
                 {platformLabel(platform)}
               </span>
             )}
@@ -133,10 +142,10 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
             type="button"
             disabled={busy}
             onClick={onClose}
-            aria-label="Fechar"
-            className="flex h-8 w-8 items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] text-neutral-300 disabled:opacity-40"
+            aria-label="Fechar importar link"
+            className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-white/[0.09] bg-[#1A1C19] text-[#9A9E96] hover:text-[#F2F3F0] disabled:opacity-40"
           >
-            ✕
+            <CloseIcon width={14} height={14} />
           </button>
         </div>
 
@@ -146,13 +155,14 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cole link do YouTube, Instagram, TikTok..."
-              className="min-h-[42px] flex-1 rounded border border-white/[0.08] bg-[#0f0f11] px-3 text-neutral-100 placeholder:text-neutral-500"
+              placeholder="YouTube, Instagram ou TikTok"
+              aria-label="Link ou termo de busca"
+              className="min-h-[42px] flex-1 rounded-[2px] border border-white/[0.09] bg-[#0B0C0A] px-3 text-[#F2F3F0] placeholder:text-[#9A9E96]"
             />
             <button
               type="button"
               onClick={() => void handlePaste()}
-              className="min-h-[42px] shrink-0 rounded border border-white/[0.08] bg-[#1f1f24] px-3 font-medium text-neutral-200 active:bg-neutral-700"
+              className="min-h-[42px] shrink-0 rounded-[2px] border border-white/[0.09] bg-[#1A1C19] px-3 font-medium text-[#F2F3F0] hover:bg-[#242722]"
             >
               Colar
             </button>
@@ -163,10 +173,10 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
               type="button"
               disabled={busy}
               onClick={() => setMode('video')}
-              className={`min-h-[38px] rounded border font-medium ${
+              className={`min-h-[40px] rounded-[2px] border font-medium ${
                 mode === 'video'
-                  ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-                  : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
+                  ? 'border-[#FFB800] bg-[#FFB800] font-bold text-[#0B0C0A]'
+                  : 'border-white/[0.09] bg-[#1A1C19] text-[#9A9E96] hover:text-[#F2F3F0]'
               }`}
             >
               Vídeo (MP4)
@@ -175,44 +185,44 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
               type="button"
               disabled={busy}
               onClick={() => setMode('audio')}
-              className={`min-h-[38px] rounded border font-medium ${
+              className={`min-h-[40px] rounded-[2px] border font-medium ${
                 mode === 'audio'
-                  ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-                  : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
+                  ? 'border-[#FFB800] bg-[#FFB800] font-bold text-[#0B0C0A]'
+                  : 'border-white/[0.09] bg-[#1A1C19] text-[#9A9E96] hover:text-[#F2F3F0]'
               }`}
             >
-              Áudio (M4A/MP3)
+              Áudio (M4A)
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => setShowAdvanced((v) => !v)}
-            className="self-start text-[11px] text-neutral-400 hover:text-neutral-200"
+            className="self-start text-[11px] text-[#9A9E96] hover:text-[#F2F3F0]"
           >
-            {showAdvanced ? '▾ Ocultar opções avançadas' : '▸ Opções avançadas (Cookies / API Cobalt)'}
+            {showAdvanced ? 'Ocultar opções avançadas' : 'Opções avançadas (cookies / servidor)'}
           </button>
 
           {showAdvanced && (
-            <div className="flex flex-col gap-2 rounded border border-white/[0.08] bg-[#0f0f11] p-2.5">
-              <label className="flex flex-col gap-1 text-[11px] text-neutral-400">
-                API Cobalt ou Backend yt-dlp (opcional)
+            <div className="flex flex-col gap-2 rounded-[2px] border border-white/[0.09] bg-[#0B0C0A] p-2.5">
+              <label className="flex flex-col gap-1 text-[11px] text-[#9A9E96]">
+                Servidor Cobalt ou yt-dlp (opcional)
                 <input
                   type="url"
                   value={backendUrl}
                   onChange={(e) => setBackendUrl(e.target.value)}
-                  placeholder="https://api.cobalt.tools ou http://localhost:5000"
-                  className="min-h-[36px] rounded border border-white/[0.08] bg-[#16161a] px-2.5 text-neutral-200"
+                  placeholder="https://api.cobalt.tools"
+                  className="min-h-[38px] rounded-[2px] border border-white/[0.09] bg-[#121311] px-2.5 text-[#F2F3F0]"
                 />
               </label>
-              <label className="flex flex-col gap-1 text-[11px] text-neutral-400">
-                Cookies Netscape (opcional, para vídeos com login)
+              <label className="flex flex-col gap-1 text-[11px] text-[#9A9E96]">
+                Cookies Netscape (opcional)
                 <textarea
                   rows={2}
                   value={cookiesText}
                   onChange={(e) => setCookiesText(e.target.value)}
                   placeholder="# Netscape HTTP Cookie File..."
-                  className="rounded border border-white/[0.08] bg-[#16161a] p-2 font-mono text-[10px] text-neutral-200"
+                  className="rounded-[2px] border border-white/[0.09] bg-[#121311] p-2 text-[10px] text-[#F2F3F0]"
                 />
               </label>
             </div>
@@ -221,34 +231,34 @@ export function YtAudioModal({ onClose }: YtAudioModalProps) {
           <button
             type="submit"
             disabled={!query.trim() || busy}
-            className="min-h-[42px] rounded bg-[#3b82f6] px-3 font-semibold text-white disabled:opacity-40 active:bg-[#2563eb]"
+            className="min-h-[44px] rounded-[2px] bg-[#FFB800] px-3 font-bold text-[#0B0C0A] hover:opacity-90 disabled:opacity-35"
           >
             {status === 'downloading'
               ? 'Baixando mídia...'
               : status === 'inserting'
                 ? 'Adicionando à timeline...'
-                : 'Buscar e Adicionar à Timeline'}
+                : 'Baixar e adicionar'}
           </button>
         </form>
 
         {result && status === 'done' && (
-          <div className="mt-3 rounded border border-white/[0.08] bg-[#0f0f11] p-2.5">
-            <p className="truncate font-semibold text-neutral-100">{result.title}</p>
-            <p className="text-[11px] text-emerald-400">
+          <div className="mt-3 rounded-[2px] border border-[#FFB800]/40 bg-[#0B0C0A] p-2.5">
+            <p className="truncate font-bold text-[#F2F3F0]">{result.title}</p>
+            <p className="text-[11px] text-[#FFB800]">
               Adicionado à trilha de {result.mode === 'video' ? 'vídeo' : 'áudio'} ({platformLabel(result.platform)})
             </p>
           </div>
         )}
 
         {error && (
-          <div className="mt-2.5 rounded border border-rose-500/30 bg-rose-950/40 px-2.5 py-2 text-[11px] text-rose-200">
+          <div className="mt-2.5 rounded-[2px] border border-[#FF3B30]/40 bg-[#FF3B30]/10 px-2.5 py-2 text-[11px] text-[#F2F3F0]">
             <p>{error}</p>
             {errorDetails && (
               <details className="mt-1.5">
-                <summary className="cursor-pointer text-[10px] font-medium text-rose-300 underline">
-                  Ver detalhes técnicos
+                <summary className="cursor-pointer text-[10px] font-medium text-[#9A9E96] underline">
+                  Detalhes técnicos
                 </summary>
-                <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded bg-black/40 p-1.5 font-mono text-[10px] text-rose-100">
+                <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-all bg-[#0B0C0A] p-1.5 text-[10px] text-[#F2F3F0]">
                   {errorDetails}
                 </pre>
               </details>

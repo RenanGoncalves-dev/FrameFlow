@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { startVoiceRecording, type VoiceRecorderSession } from '../engine/audioRecorder';
+import { MicIcon } from './Icons';
 
 interface VoiceRecordButtonProps {
   busy: boolean;
@@ -60,12 +61,15 @@ export function VoiceRecordButton({
       type="button"
       disabled={busy}
       onClick={() => void handleToggle()}
-      className={`flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 font-semibold text-white disabled:opacity-40 ${
-        recording ? 'bg-rose-600 active:bg-rose-500' : 'bg-indigo-600 active:bg-indigo-500'
+      aria-pressed={recording}
+      className={`flex min-h-[34px] items-center gap-1.5 rounded-[2px] border px-2.5 text-[11px] font-semibold disabled:opacity-35 ${
+        recording
+          ? 'border-[#FF3B30] bg-[#FF3B30] text-white'
+          : 'border-white/[0.09] bg-[#1A1C19] text-[#F2F3F0] hover:bg-[#242722]'
       }`}
     >
-      <span className={`h-2 w-2 rounded-full ${recording ? 'animate-pulse bg-white' : 'bg-rose-300'}`} />
-      {recording ? 'Parar' : 'Gravar Voz'}
+      <MicIcon width={13} height={13} />
+      <span>{recording ? 'Parar' : 'Gravar'}</span>
     </button>
   );
 }

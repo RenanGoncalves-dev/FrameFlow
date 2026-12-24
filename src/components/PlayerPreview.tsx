@@ -4,6 +4,7 @@ import { renderSubtitles } from '../engine/subtitleRenderer';
 import { evaluateTransition, findNextClip } from '../engine/transitions';
 import { useTimelineStore } from '../state/useTimelineStore';
 import type { AspectRatio, Clip, ColorAdjust, Track } from '../types/timeline';
+import { PauseIcon, PlayIcon } from './Icons';
 
 const PREVIEW_DIMS: Record<AspectRatio, { width: number; height: number; aspectClass: string }> = {
   '9:16': { width: 540, height: 960, aspectClass: 'aspect-[9/16]' },
@@ -645,17 +646,18 @@ export function PlayerPreview() {
   };
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col items-center justify-between gap-1.5 overflow-hidden bg-[#0f0f11] px-2 py-1.5 sm:gap-2 sm:py-2">
-      <div className="flex shrink-0 items-center gap-0.5 rounded border border-white/[0.08] bg-[#16161a] p-0.5 text-[11px]">
+    <section className="flex min-h-0 flex-1 flex-col items-center justify-between gap-1.5 overflow-hidden bg-[#0B0C0A] px-2 py-1.5 sm:gap-2 sm:py-2">
+      <div className="flex shrink-0 items-center border border-white/[0.09] bg-[#121311] p-0.5 text-[11px]">
         {RATIOS.map((ratio) => (
           <button
             key={ratio}
             type="button"
             onClick={() => setAspectRatio(ratio)}
-            className={`min-h-[28px] rounded-[3px] px-2.5 font-medium transition-colors ${
+            aria-pressed={(project.aspectRatio ?? '9:16') === ratio}
+            className={`min-h-[28px] rounded-[2px] px-2.5 font-medium tabular-nums transition-colors ${
               (project.aspectRatio ?? '9:16') === ratio
-                ? 'bg-[#3b82f6] text-white'
-                : 'text-neutral-400 hover:text-neutral-200'
+                ? 'bg-[#FFB800] font-bold text-[#0B0C0A]'
+                : 'text-[#9A9E96] hover:text-[#F2F3F0]'
             }`}
           >
             {ratio}
@@ -666,7 +668,7 @@ export function PlayerPreview() {
       <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
         <div
           ref={stageBoxRef}
-          className={`relative flex ${dims.aspectClass} h-full max-h-full max-w-full items-center justify-center overflow-hidden rounded border border-white/[0.08] bg-black`}
+          className={`relative flex ${dims.aspectClass} h-full max-h-full max-w-full items-center justify-center overflow-hidden border border-white/[0.09] bg-black`}
         >
           <div ref={outgoingLayerRef} className="pointer-events-none absolute inset-0 h-full w-full opacity-0">
             <video
@@ -752,8 +754,8 @@ export function PlayerPreview() {
                   opacity: ov.opacity,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className={`absolute z-15 cursor-move touch-none select-none object-contain ${
-                  isSel ? 'ring-1 ring-[#3b82f6]' : ''
+                className={`absolute z-[15] cursor-move touch-none select-none object-contain ${
+                  isSel ? 'ring-1 ring-[#FFB800]' : ''
                 }`}
               />
             );
@@ -783,16 +785,16 @@ export function PlayerPreview() {
                         ? `-1.5px -1.5px 0 ${ft.strokeColor}, 1.5px -1.5px 0 ${ft.strokeColor}, -1.5px 1.5px 0 ${ft.strokeColor}, 1.5px 1.5px 0 ${ft.strokeColor}`
                         : undefined,
                 }}
-                className={`absolute z-20 max-w-[88%] cursor-move touch-none select-none rounded px-2 py-0.5 text-center font-extrabold leading-tight ${
+                className={`absolute z-20 max-w-[88%] cursor-move touch-none select-none rounded-[2px] px-2 py-0.5 text-center font-extrabold leading-tight ${
                   ft.style === 'meme' ? 'uppercase' : ''
-                } ${isSel ? 'ring-1 ring-[#3b82f6]' : ''}`}
+                } ${isSel ? 'ring-1 ring-[#FFB800]' : ''}`}
               >
                 {ft.text}
               </div>
             );
           })}
           {!activeVideo && (
-            <span className="pointer-events-none absolute px-4 text-center text-[11px] text-neutral-500">
+            <span className="pointer-events-none absolute px-4 text-center text-[11px] text-[#9A9E96]">
               Importe uma mídia na barra inferior
             </span>
           )}
@@ -800,8 +802,8 @@ export function PlayerPreview() {
       </div>
 
       <audio ref={audioTrackRef} preload="auto" className="hidden" />
-      <div className="flex w-full max-w-md shrink-0 items-center justify-between gap-3 px-1">
-        <span ref={timeLabelRef} className="font-mono text-[11px] tabular-nums text-neutral-300">
+      <div className="flex w-full max-w-md shrink-0 items-center justify-between gap-3 border-t border-white/[0.09] pt-1.5 px-1">
+        <span ref={timeLabelRef} className="text-[11px] tabular-nums text-[#F2F3F0]">
           {formatTime(currentTime)}
         </span>
         <button
@@ -809,11 +811,12 @@ export function PlayerPreview() {
           onClick={togglePlay}
           disabled={project.duration <= 0}
           aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
-          className="flex h-9 min-w-[76px] items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] px-4 text-[11px] font-semibold text-neutral-100 transition-colors hover:bg-[#2a2a31] disabled:opacity-35 active:bg-[#3b82f6] active:text-white"
+          className="flex h-10 min-w-[96px] items-center justify-center gap-1.5 rounded-[2px] border border-white/[0.09] bg-[#1A1C19] px-4 text-[11px] font-bold text-[#F2F3F0] transition-colors hover:bg-[#242722] disabled:opacity-35 active:border-[#FFB800] active:bg-[#FFB800] active:text-[#0B0C0A]"
         >
-          {isPlaying ? '❚❚ Pausar' : '▶ Play'}
+          {isPlaying ? <PauseIcon width={13} height={13} /> : <PlayIcon width={13} height={13} />}
+          <span>{isPlaying ? 'Pausar' : 'Play'}</span>
         </button>
-        <span className="font-mono text-[11px] tabular-nums text-neutral-500">{formatTime(project.duration)}</span>
+        <span className="text-[11px] tabular-nums text-[#9A9E96]">{formatTime(project.duration)}</span>
       </div>
     </section>
   );

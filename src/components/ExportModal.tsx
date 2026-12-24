@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { hasAndroidGalleryBridge, saveVideoToAndroidGallery } from '../engine/gallerySaver';
 import {
   EXPORT_PRESETS,
@@ -7,6 +7,7 @@ import {
   type ExportPresetId,
 } from '../engine/videoExporter';
 import { useTimelineStore } from '../state/useTimelineStore';
+import { CloseIcon } from './Icons';
 
 interface ExportModalProps {
   onClose: () => void;
@@ -51,10 +52,10 @@ function playCompletionFeedback(filename: string, sizeLabel: string): void {
     if (typeof Notification !== 'undefined') {
       const body = `${filename} (${sizeLabel}) pronto.`;
       if (Notification.permission === 'granted') {
-        new Notification('FrameFlow — Exportação concluída!', { body });
+        new Notification('FrameFlow', { body });
       } else if (Notification.permission === 'default') {
         void Notification.requestPermission().then((perm) => {
-          if (perm === 'granted') new Notification('FrameFlow — Exportação concluída!', { body });
+          if (perm === 'granted') new Notification('FrameFlow', { body });
         });
       }
     }
@@ -103,6 +104,14 @@ export function ExportModal({ onClose }: ExportModalProps) {
     onClose();
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isExporting) handleClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const handleExport = async () => {
     setError(null);
     setPlaying(false);
@@ -144,28 +153,38 @@ export function ExportModal({ onClose }: ExportModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-      <div className="w-full max-w-sm rounded-lg border border-white/[0.08] bg-[#16161a] p-4 pb-[max(1rem,var(--safe-bottom))] text-xs text-neutral-100">
+    <div
+      onClick={(e) => {
+        if (!isExporting && e.target === e.currentTarget) handleClose();
+      }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 md:items-center md:p-4"
+    >
+      <div
+        role="dialog"
+        aria-label="Exportar vídeo"
+        className="w-full max-w-sm border border-white/[0.09] bg-[#121311] p-4 pb-[max(1.25rem,var(--safe-bottom))] text-xs text-[#F2F3F0] md:pb-4"
+      >
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Exportar Vídeo</h2>
+          <h2 className="text-xs font-bold uppercase tracking-wider">Exportar vídeo</h2>
           <button
             type="button"
             disabled={isExporting}
             onClick={handleClose}
-            className="h-8 rounded border border-white/[0.08] bg-[#1f1f24] px-2.5 text-[11px] text-neutral-300 disabled:opacity-40"
+            aria-label="Fechar exportação"
+            className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-white/[0.09] bg-[#1A1C19] text-[#9A9E96] hover:text-[#F2F3F0] disabled:opacity-40"
           >
-            Fechar
+            <CloseIcon width={14} height={14} />
           </button>
         </div>
 
         {completed ? (
           <div className="flex flex-col gap-3">
-            <div className="rounded border border-emerald-500/30 bg-emerald-950/30 p-3">
-              <p className="font-semibold text-emerald-300">Exportação concluída!</p>
-              <p className="mt-1 truncate font-mono text-[11px] text-neutral-200">{completed.filename}</p>
-              <p className="text-[11px] text-neutral-400">Tamanho: {completed.sizeLabel}</p>
+            <div className="rounded-[2px] border border-[#FFB800]/40 bg-[#1A1C19] p-3">
+              <p className="font-bold text-[#FFB800]">Exportação concluída</p>
+              <p className="mt-1 truncate text-[11px] text-[#F2F3F0]">{completed.filename}</p>
+              <p className="text-[11px] tabular-nums text-[#9A9E96]">{completed.sizeLabel}</p>
               {completed.galleryLocation && (
-                <p className="mt-1 text-[11px] text-emerald-400">
+                <p className="mt-1 text-[11px] text-[#F2F3F0]">
                   Salvo em: {completed.galleryLocation}
                 </p>
               )}
@@ -174,14 +193,14 @@ export function ExportModal({ onClose }: ExportModalProps) {
               <button
                 type="button"
                 onClick={() => void handleShare()}
-                className="min-h-[40px] flex-1 rounded bg-[#3b82f6] px-3 font-semibold text-white active:bg-[#2563eb]"
+                className="min-h-[44px] flex-1 rounded-[2px] bg-[#FFB800] px-3 font-bold text-[#0B0C0A] hover:opacity-90"
               >
-                Compartilhar / Salvar em...
+                Compartilhar
               </button>
               <button
                 type="button"
                 onClick={handleClose}
-                className="min-h-[40px] rounded border border-white/[0.08] bg-[#1f1f24] px-4 font-medium text-neutral-200"
+                className="min-h-[44px] rounded-[2px] border border-white/[0.09] bg-[#1A1C19] px-4 font-medium text-[#F2F3F0]"
               >
                 Fechar
               </button>
@@ -199,52 +218,54 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     type="button"
                     disabled={isExporting}
                     onClick={() => setPresetId(id)}
-                    className={`flex min-h-[42px] items-center justify-between rounded border px-3 text-left disabled:opacity-50 ${
+                    className={`flex min-h-[44px] items-center justify-between rounded-[2px] border px-3 text-left disabled:opacity-50 ${
                       active
-                        ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-                        : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
+                        ? 'border-[#FFB800] bg-[#FFB800] font-bold text-[#0B0C0A]'
+                        : 'border-white/[0.09] bg-[#1A1C19] text-[#F2F3F0] hover:bg-[#242722]'
                     }`}
                   >
-                    <span className="font-semibold">{p.label}</span>
-                    <span className="font-mono text-[10px] text-neutral-400">{p.description}</span>
+                    <span>{p.label}</span>
+                    <span className={`text-[10px] tabular-nums ${active ? 'text-[#0B0C0A]/80' : 'text-[#9A9E96]'}`}>
+                      {p.description}
+                    </span>
                   </button>
                 );
               })}
             </div>
 
             {project.duration > 0 && !isExporting && (
-              <p className="mb-3 font-mono text-[11px] text-neutral-400">
-                Estimativa: ~{formatBytes(estimatedBytes)} ({project.duration.toFixed(1)}s)
+              <p className="mb-3 text-[11px] tabular-nums text-[#9A9E96]">
+                Tamanho estimado: ~{formatBytes(estimatedBytes)} ({project.duration.toFixed(1)}s)
               </p>
             )}
 
             {isExporting && (
               <div className="mb-4">
-                <div className="mb-1 flex justify-between text-neutral-300">
+                <div className="mb-1 flex justify-between tabular-nums text-[#9A9E96]">
                   <span>
-                    Renderizando... ({elapsedSec.toFixed(0)}s
+                    Renderizando ({elapsedSec.toFixed(0)}s
                     {etaSec !== null ? ` · ~${Math.ceil(etaSec)}s rest.` : ''})
                   </span>
-                  <span className="font-mono">{progress}%</span>
+                  <span className="text-[#FFB800]">{progress}%</span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1f1f24]">
+                <div className="h-1.5 w-full overflow-hidden bg-[#1A1C19]">
                   <div
                     style={{ width: `${progress}%` }}
-                    className="h-full bg-[#3b82f6] transition-all"
+                    className="h-full bg-[#FFB800] transition-all"
                   />
                 </div>
               </div>
             )}
 
-            {error && <p className="mb-3 text-rose-400">{error}</p>}
+            {error && <p className="mb-3 text-[#FF3B30]">{error}</p>}
 
             <button
               type="button"
               disabled={isExporting || project.duration <= 0}
               onClick={() => void handleExport()}
-              className="min-h-[42px] w-full rounded bg-[#3b82f6] font-semibold text-white disabled:opacity-40 active:bg-[#2563eb]"
+              className="min-h-[44px] w-full rounded-[2px] bg-[#FFB800] font-bold text-[#0B0C0A] hover:opacity-90 disabled:opacity-35"
             >
-              {isExporting ? `Exportando (${progress}%)...` : 'Iniciar Exportação'}
+              {isExporting ? `Exportando (${progress}%)` : 'Exportar'}
             </button>
           </>
         )}

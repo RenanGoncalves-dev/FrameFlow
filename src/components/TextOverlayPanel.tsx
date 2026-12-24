@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { sanitizeSubtitleText } from '../engine/subtitleRenderer';
 import { useTimelineStore } from '../state/useTimelineStore';
 import type { Clip, FreeTextOverlay, TextOverlayStyle } from '../types/timeline';
+import { CloseIcon } from './Icons';
 
 interface TextOverlayPanelProps {
   selectedClip: Clip | undefined;
@@ -18,12 +19,12 @@ const STYLE_PRESETS: Record<TextOverlayStyle, { label: string; patch: Partial<Fr
     patch: { style: 'meme', color: '#ffffff', strokeColor: '#000000', backgroundColor: 'transparent', fontSize: 38 },
   },
   box: {
-    label: 'Caixa/Tarja',
-    patch: { style: 'box', color: '#ffffff', strokeColor: '#000000', backgroundColor: '#ef4444' },
+    label: 'Tarja',
+    patch: { style: 'box', color: '#ffffff', strokeColor: '#000000', backgroundColor: '#FF3B30' },
   },
   neon: {
-    label: 'Neon',
-    patch: { style: 'neon', color: '#38bdf8', strokeColor: '#0ea5e9', backgroundColor: 'transparent' },
+    label: 'Destaque',
+    patch: { style: 'neon', color: '#FFB800', strokeColor: '#FFB800', backgroundColor: 'transparent' },
   },
 };
 
@@ -41,6 +42,14 @@ const DEFAULT_TEXT: FreeTextOverlay = {
 export function TextOverlayPanel({ selectedClip, onClose }: TextOverlayPanelProps) {
   const { project, currentTime, addClip, updateClip, selectClip } = useTimelineStore();
   const [draft, setDraft] = useState('TEXTO MEME');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const textTrack = project.tracks.find((t) => t.type === 'text' && !t.locked);
   const isTextClip = Boolean(selectedClip?.freeText);
@@ -75,22 +84,22 @@ export function TextOverlayPanel({ selectedClip, onClose }: TextOverlayPanelProp
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-end bg-black/60 md:static md:inset-auto md:z-auto md:block md:bg-transparent"
+      className="fixed inset-0 z-50 flex items-end bg-black/70 md:static md:inset-auto md:z-auto md:block md:bg-transparent"
     >
       <div
         role="dialog"
-        aria-label="Texto Livre"
-        className="w-full max-h-[75dvh] overflow-y-auto rounded-t-xl border-t border-white/[0.08] bg-[#16161a] px-3 pt-3 pb-[max(1.25rem,var(--safe-bottom))] text-xs text-neutral-100 md:max-h-[40dvh] md:rounded-none md:pb-3"
+        aria-label="Texto livre"
+        className="w-full max-h-[75dvh] overflow-y-auto border-t border-white/[0.09] bg-[#121311] px-3 pt-3 pb-[max(1.25rem,var(--safe-bottom))] text-xs text-[#F2F3F0] md:max-h-[40dvh] md:pb-3"
       >
         <div className="mb-2.5 flex items-center justify-between">
-          <span className="font-semibold text-neutral-100">Texto Livre / Meme</span>
+          <span className="font-bold uppercase tracking-wider">Texto / Meme</span>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar texto livre"
-            className="flex h-8 w-8 items-center justify-center rounded border border-white/[0.08] bg-[#1f1f24] text-xs text-neutral-300"
+            aria-label="Fechar texto"
+            className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-white/[0.09] bg-[#1A1C19] text-[#9A9E96] hover:text-[#F2F3F0]"
           >
-            ✕
+            <CloseIcon width={14} height={14} />
           </button>
         </div>
 
@@ -104,31 +113,32 @@ export function TextOverlayPanel({ selectedClip, onClose }: TextOverlayPanelProp
               if (isTextClip) patchText({ text: clean });
               else setDraft(clean);
             }}
-            placeholder="Digite seu texto..."
-            className="min-h-[38px] flex-1 rounded border border-white/[0.08] bg-[#0f0f11] px-2.5 text-neutral-100"
+            placeholder="Digite o texto"
+            aria-label="Conteúdo do texto"
+            className="min-h-[40px] flex-1 rounded-[2px] border border-white/[0.09] bg-[#0B0C0A] px-2.5 text-[#F2F3F0]"
           />
           <button
             type="button"
             disabled={!textTrack}
             onClick={handleAddText}
-            className="min-h-[38px] shrink-0 rounded bg-[#3b82f6] px-3 text-[11px] font-semibold text-white disabled:opacity-35"
+            className="min-h-[40px] shrink-0 rounded-[2px] bg-[#FFB800] px-3 text-[11px] font-bold text-[#0B0C0A] disabled:opacity-35"
           >
-            + Texto
+            Adicionar
           </button>
         </div>
 
         {isTextClip && selectedClip ? (
-          <div className="flex flex-col gap-2.5 border-t border-white/[0.08] pt-2.5">
+          <div className="flex flex-col gap-2.5 border-t border-white/[0.09] pt-2.5">
             <div className="grid grid-cols-4 gap-1.5">
               {(Object.keys(STYLE_PRESETS) as TextOverlayStyle[]).map((key) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => patchText(STYLE_PRESETS[key].patch)}
-                  className={`min-h-[34px] rounded border text-[11px] font-medium ${
+                  className={`min-h-[36px] rounded-[2px] border text-[11px] ${
                     active.style === key
-                      ? 'border-[#3b82f6] bg-[#3b82f6]/20 text-white'
-                      : 'border-white/[0.08] bg-[#1f1f24] text-neutral-300'
+                      ? 'border-[#FFB800] bg-[#FFB800] font-bold text-[#0B0C0A]'
+                      : 'border-white/[0.09] bg-[#1A1C19] text-[#9A9E96] hover:text-[#F2F3F0]'
                   }`}
                 >
                   {STYLE_PRESETS[key].label}
@@ -137,19 +147,19 @@ export function TextOverlayPanel({ selectedClip, onClose }: TextOverlayPanelProp
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="flex flex-col gap-1 text-[11px] text-neutral-400">
-                Tamanho ({active.fontSize}px)
+              <label className="flex flex-col gap-1 text-[11px] text-[#9A9E96]">
+                <span className="tabular-nums">Tamanho ({active.fontSize}px)</span>
                 <input
                   type="range"
                   min={18}
                   max={64}
                   value={active.fontSize}
                   onChange={(e) => patchText({ fontSize: Number(e.target.value) })}
-                  className="accent-[#3b82f6]"
+                  className="accent-[#FFB800]"
                 />
               </label>
-              <label className="flex flex-col gap-1 text-[11px] text-neutral-400">
-                Duração ({selectedClip.duration.toFixed(1)}s)
+              <label className="flex flex-col gap-1 text-[11px] text-[#9A9E96]">
+                <span className="tabular-nums">Duração ({selectedClip.duration.toFixed(1)}s)</span>
                 <input
                   type="range"
                   min={0.5}
@@ -157,32 +167,36 @@ export function TextOverlayPanel({ selectedClip, onClose }: TextOverlayPanelProp
                   step={0.5}
                   value={selectedClip.duration}
                   onChange={(e) => updateClip(selectedClip.id, { duration: Number(e.target.value) })}
-                  className="accent-[#3b82f6]"
+                  className="accent-[#FFB800]"
                 />
               </label>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-1.5 text-[11px] text-neutral-400">
+              <label className="flex items-center gap-1.5 text-[11px] text-[#9A9E96]">
                 Cor
                 <input
                   type="color"
                   value={active.color}
                   onChange={(e) => patchText({ color: e.target.value })}
-                  className="h-7 w-8 cursor-pointer rounded bg-transparent"
+                  className="h-8 w-8 rounded-[2px] bg-transparent"
                 />
               </label>
-              <label className="flex items-center gap-1.5 text-[11px] text-neutral-400">
-                Borda/Fundo
+              <label className="flex items-center gap-1.5 text-[11px] text-[#9A9E96]">
+                {active.style === 'box' ? 'Fundo' : 'Borda'}
                 <input
                   type="color"
-                  value={active.style === 'box' ? (active.backgroundColor === 'transparent' ? '#ef4444' : active.backgroundColor) : active.strokeColor}
+                  value={
+                    active.style === 'box'
+                      ? (active.backgroundColor === 'transparent' ? '#FF3B30' : active.backgroundColor)
+                      : active.strokeColor
+                  }
                   onChange={(e) =>
                     active.style === 'box'
                       ? patchText({ backgroundColor: e.target.value })
                       : patchText({ strokeColor: e.target.value })
                   }
-                  className="h-7 w-8 cursor-pointer rounded bg-transparent"
+                  className="h-8 w-8 rounded-[2px] bg-transparent"
                 />
               </label>
               <div className="ml-auto flex gap-1">
@@ -195,20 +209,20 @@ export function TextOverlayPanel({ selectedClip, onClose }: TextOverlayPanelProp
                     key={pos.label}
                     type="button"
                     onClick={() => patchText({ x: 0.5, y: pos.y })}
-                    className="h-7 rounded border border-white/[0.08] bg-[#1f1f24] px-2 text-[10px] text-neutral-300"
+                    className="h-8 rounded-[2px] border border-white/[0.09] bg-[#1A1C19] px-2.5 text-[10px] text-[#F2F3F0] hover:bg-[#242722]"
                   >
                     {pos.label}
                   </button>
                 ))}
               </div>
             </div>
-            <p className="text-[10px] text-neutral-500">
-              Dica: arraste o texto diretamente no preview para posicionar livremente.
+            <p className="text-[10px] text-[#9A9E96]">
+              Arraste o texto sobre o preview para reposicionar.
             </p>
           </div>
         ) : (
-          <p className="text-[11px] text-neutral-400">
-            Toque em <strong>+ Texto</strong> para adicionar ou selecione um bloco de texto na trilha TXT.
+          <p className="text-[11px] text-[#9A9E96]">
+            Clique em Adicionar ou selecione um bloco na faixa TXT.
           </p>
         )}
       </div>
