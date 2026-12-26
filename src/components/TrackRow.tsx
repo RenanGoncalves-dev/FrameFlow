@@ -100,7 +100,7 @@ export function TrackRow({
       </div>
 
       <div className="relative h-full flex-1">
-        {track.clips.map((clip, idx) => {
+        {(track.type === 'video' ? [...track.clips].sort((a, b) => a.startTime - b.startTime) : track.clips).map((clip, idx) => {
           const isSelected = clip.id === selectedClipId;
           const left = clip.startTime * pxPerSecond;
           const width = Math.max(36, clip.duration * pxPerSecond);

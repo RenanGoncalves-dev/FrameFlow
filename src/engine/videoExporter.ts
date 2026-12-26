@@ -69,12 +69,94 @@ const RESOLUTIONS: Record<AspectRatio, Record<ExportResolution, { width: number;
   '1:1': { '720p': { width: 720, height: 720 }, '1080p': { width: 1080, height: 1080 } },
 };
 
+function shouldUseCrossOrigin(url: string): boolean {
+  if (!url.startsWith('http://') && !url.startsWith('https://')) return false;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host !== 'localhost' && host !== '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
+function applySafeSource(el: HTMLMediaElement, url: string): boolean {
+  if (el.getAttribute('data-source-url') === url) return false;
+  if (shouldUseCrossOrigin(url)) {
+    el.crossOrigin = 'anonymous';
+  } else {
+    el.removeAttribute('crossorigin');
+  }
+  el.setAttribute('data-source-url', url);
+  el.src = url;
+  return true;
+}
+
+function waitForVideoFrame(
+  video: HTMLVideoElement,
+  src: string,
+  targetTime: number,
+  timeoutMs = 4000,
+): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      video.removeEventListener('loadedmetadata', onMetadata);
+      video.removeEventListener('loadeddata', onFrame);
+      video.removeEventListener('canplay', onFrame);
+      video.removeEventListener('seeked', onFrame);
+      video.removeEventListener('error', finish);
+      resolve();
+    };
+
+    const seekIfNeeded = () => {
+      const safeTarget = Math.max(0, targetTime);
+      if (video.readyState >= 1 && Math.abs(video.currentTime - safeTarget) > 0.08) {
+        try {
+          video.currentTime = safeTarget;
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    };
+
+    const onMetadata = () => {
+      const didSeek = seekIfNeeded();
+      if (!didSeek && video.readyState >= 2) finish();
+    };
+
+    const onFrame = () => {
+      if (video.readyState >= 2) finish();
+    };
+
+    const timer = setTimeout(finish, timeoutMs);
+    video.addEventListener('loadedmetadata', onMetadata);
+    video.addEventListener('loadeddata', onFrame);
+    video.addEventListener('canplay', onFrame);
+    video.addEventListener('seeked', onFrame);
+    video.addEventListener('error', finish);
+
+    const changed = applySafeSource(video, src);
+    if (changed) {
+      video.load();
+    } else if (video.readyState >= 1) {
+      const didSeek = seekIfNeeded();
+      if (!didSeek && video.readyState >= 2) finish();
+    }
+  });
+}
+
 function pickMimeType(): { mimeType: string; ext: string } {
   const candidates = [
-    { mimeType: 'video/mp4;codecs=avc1', ext: 'mp4' },
-    { mimeType: 'video/webm;codecs=vp9,opus', ext: 'webm' },
+    { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
     { mimeType: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+    { mimeType: 'video/webm;codecs=vp9,opus', ext: 'webm' },
     { mimeType: 'video/webm', ext: 'webm' },
+    { mimeType: 'video/mp4', ext: 'mp4' },
   ];
   for (const c of candidates) {
     if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(c.mimeType)) return c;
@@ -218,17 +300,39 @@ export async function exportTimeline({ project, presetId, onProgress }: ExportOp
   textCanvas.width = width;
   textCanvas.height = height;
 
+  const outgoingSnapCanvas = document.createElement('canvas');
+  outgoingSnapCanvas.width = width;
+  outgoingSnapCanvas.height = height;
+  const outgoingSnapCtx = outgoingSnapCanvas.getContext('2d');
+  let outgoingSnapClipId: string | null = null;
+
+  const hiddenContainer = document.createElement('div');
+  hiddenContainer.style.position = 'fixed';
+  hiddenContainer.style.left = '0';
+  hiddenContainer.style.top = '0';
+  hiddenContainer.style.width = '2px';
+  hiddenContainer.style.height = '2px';
+  hiddenContainer.style.opacity = '0.001';
+  hiddenContainer.style.pointerEvents = 'none';
+  hiddenContainer.style.overflow = 'hidden';
+  hiddenContainer.style.zIndex = '-1';
+
   const videoEl = document.createElement('video');
   videoEl.playsInline = true;
-  videoEl.crossOrigin = 'anonymous';
+  videoEl.preload = 'auto';
 
   const prevVideoEl = document.createElement('video');
   prevVideoEl.playsInline = true;
   prevVideoEl.muted = true;
-  prevVideoEl.crossOrigin = 'anonymous';
+  prevVideoEl.preload = 'auto';
 
   const audioEl = document.createElement('audio');
-  audioEl.crossOrigin = 'anonymous';
+  audioEl.preload = 'auto';
+
+  hiddenContainer.appendChild(videoEl);
+  hiddenContainer.appendChild(prevVideoEl);
+  hiddenContainer.appendChild(audioEl);
+  document.body.appendChild(hiddenContainer);
 
   const imageCache = new Map<string, HTMLImageElement>();
   for (const track of project.tracks) {
@@ -236,7 +340,7 @@ export async function exportTimeline({ project, presetId, onProgress }: ExportOp
     for (const clip of track.clips) {
       if (clip.sourceUrl && !imageCache.has(clip.sourceUrl)) {
         const img = new Image();
-        img.crossOrigin = 'anonymous';
+        if (shouldUseCrossOrigin(clip.sourceUrl)) img.crossOrigin = 'anonymous';
         img.src = clip.sourceUrl;
         imageCache.set(clip.sourceUrl, img);
       }
@@ -271,23 +375,76 @@ export async function exportTimeline({ project, presetId, onProgress }: ExportOp
     prevVideoEl.pause();
     audioEl.pause();
     videoEl.removeAttribute('src');
+    videoEl.removeAttribute('data-source-url');
     prevVideoEl.removeAttribute('src');
+    prevVideoEl.removeAttribute('data-source-url');
     audioEl.removeAttribute('src');
+    audioEl.removeAttribute('data-source-url');
     videoEl.load();
     prevVideoEl.load();
     audioEl.load();
+    hiddenContainer.remove();
     combinedStream.getTracks().forEach((t) => t.stop());
     renderer.dispose();
     prevRenderer.dispose();
     void audioCtx.close().catch(() => {});
   };
 
+  const captureOutgoingSnapshot = (clip: Clip, useGl: boolean) => {
+    if (!outgoingSnapCtx || videoEl.readyState < 2) return;
+    outgoingSnapCtx.globalAlpha = 1;
+    outgoingSnapCtx.fillStyle = '#000000';
+    outgoingSnapCtx.fillRect(0, 0, width, height);
+    if (useGl) {
+      outgoingSnapCtx.drawImage(glCanvas, 0, 0, width, height);
+    } else {
+      drawVideoDirect(outgoingSnapCtx, videoEl, clip, 0, 0, width, height);
+    }
+    outgoingSnapClipId = clip.id;
+  };
+
   let lastSubKey = '';
   let lastTextKey = '';
+  let lastActiveClipId: string | null = null;
+  let lastActiveClip: Clip | null = null;
+  let lastActiveUseGl = false;
+  let pausedMs = 0;
+  let isSwitching = false;
 
   try {
-    await audioCtx.resume();
-    recorder.start(200);
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
+
+    const firstVid = findActiveClip(project, 'video', 0);
+    if (firstVid) {
+      const startTarget = Math.max(0, firstVid.clip.trimStart);
+      await waitForVideoFrame(videoEl, firstVid.clip.sourceUrl, startTarget, 4000);
+      videoEl.playbackRate = firstVid.clip.speed;
+      (videoEl as HTMLMediaElement & { preservesPitch?: boolean }).preservesPitch =
+        firstVid.clip.preservesPitch ?? true;
+      videoGain.gain.value =
+        firstVid.muted || firstVid.clip.muted || firstVid.clip.audioDetached
+          ? 0
+          : Math.max(0, Math.min(2, (firstVid.clip.volume ?? 1) * computeAudioFadeMultiplier(firstVid.clip, 0)));
+      lastActiveClipId = firstVid.clip.id;
+      lastActiveClip = firstVid.clip;
+      lastActiveUseGl = clipRequiresWebGL(firstVid.clip);
+      if (compCtx && videoEl.readyState >= 2) {
+        compCtx.globalAlpha = 1;
+        compCtx.fillStyle = '#000000';
+        compCtx.fillRect(0, 0, width, height);
+        if (lastActiveUseGl) {
+          renderer.renderFrame(videoEl, firstVid.clip, 0);
+          compCtx.drawImage(glCanvas, 0, 0, width, height);
+        } else {
+          drawVideoDirect(compCtx, videoEl, firstVid.clip, 0, 0, width, height);
+        }
+      }
+      await videoEl.play().catch(() => {});
+    }
+
+    recorder.start(250);
     const startPerf = performance.now();
 
     await new Promise<void>((resolve, reject) => {
@@ -295,9 +452,112 @@ export async function exportTimeline({ project, presetId, onProgress }: ExportOp
         reject(new Error('Erro no gravador de vídeo durante a exportação.'));
       };
 
+      const renderCompositeFrame = (
+        t: number,
+        activeVid: { clip: Clip; muted: boolean } | null,
+        trans: ReturnType<typeof evaluateTransition>,
+        useGlForActive: boolean,
+      ) => {
+        const subs = project.tracks
+          .filter((tr) => tr.type === 'subtitle' && !tr.muted)
+          .flatMap((tr) => tr.clips.filter((c) => t >= c.startTime && t < c.startTime + c.duration));
+        const subKey = subs.map((s) => s.id).join(',');
+        if (subKey !== lastSubKey) {
+          lastSubKey = subKey;
+          renderSubtitles(subCanvas, subs);
+        }
+
+        const freeTexts = project.tracks
+          .filter((tr) => tr.type === 'text' && !tr.muted)
+          .flatMap((tr) => tr.clips.filter((c) => c.freeText && t >= c.startTime && t < c.startTime + c.duration));
+        const textKey = freeTexts.map((tx) => tx.id).join(',');
+        if (textKey !== lastTextKey) {
+          lastTextKey = textKey;
+          renderFreeTexts(textCanvas, freeTexts);
+        }
+
+        if (!compCtx) return;
+        compCtx.globalAlpha = 1;
+        compCtx.fillStyle = '#000000';
+        compCtx.fillRect(0, 0, width, height);
+
+        const drawActiveAt = (dx: number, dy: number) => {
+          if (!activeVid) return;
+          if (useGlForActive) {
+            compCtx.drawImage(glCanvas, dx, dy, width, height);
+          } else {
+            drawVideoDirect(compCtx, videoEl, activeVid.clip, dx, dy, width, height);
+          }
+        };
+
+        const drawOutgoingAt = (dx: number, dy: number) => {
+          const outClip = trans?.outgoingClip;
+          if (!outClip) return;
+          if (outgoingSnapClipId === outClip.id) {
+            compCtx.drawImage(outgoingSnapCanvas, dx, dy, width, height);
+          } else if (clipRequiresWebGL(outClip)) {
+            compCtx.drawImage(prevGlCanvas, dx, dy, width, height);
+          } else {
+            drawVideoDirect(compCtx, prevVideoEl, outClip, dx, dy, width, height);
+          }
+        };
+
+        if (!trans) {
+          drawActiveAt(0, 0);
+        } else if (trans.type === 'fade') {
+          compCtx.globalAlpha = trans.incomingOpacity ?? trans.progress;
+          drawActiveAt(0, 0);
+        } else if (trans.type === 'crossfade') {
+          if (trans.outgoingClip) {
+            compCtx.globalAlpha = 1 - trans.progress;
+            drawOutgoingAt(0, 0);
+          }
+          compCtx.globalAlpha = trans.progress;
+          drawActiveAt(0, 0);
+        } else if (trans.type === 'slide-left') {
+          if (trans.outgoingClip) drawOutgoingAt(-trans.progress * width, 0);
+          drawActiveAt((1 - trans.progress) * width, 0);
+        } else if (trans.type === 'slide-right') {
+          if (trans.outgoingClip) drawOutgoingAt(trans.progress * width, 0);
+          drawActiveAt(-(1 - trans.progress) * width, 0);
+        }
+
+        // Picture-in-Picture / Image overlays
+        compCtx.globalAlpha = 1;
+        for (const tr of project.tracks) {
+          if (tr.type !== 'overlay' || tr.muted) continue;
+          for (const ovClip of tr.clips) {
+            if (!ovClip.overlay || !ovClip.sourceUrl || t < ovClip.startTime || t >= ovClip.startTime + ovClip.duration) continue;
+            const img = imageCache.get(ovClip.sourceUrl);
+            if (!img || !img.complete || img.naturalWidth <= 0) continue;
+            const ov = ovClip.overlay;
+            const targetW = width * 0.35 * Math.max(0.15, Math.min(2, ov.scale));
+            const targetH = targetW * (img.naturalHeight / Math.max(1, img.naturalWidth));
+            compCtx.save();
+            compCtx.globalAlpha = Math.max(0.05, Math.min(1, ov.opacity));
+            compCtx.drawImage(
+              img,
+              ov.x * width - targetW / 2,
+              ov.y * height - targetH / 2,
+              targetW,
+              targetH,
+            );
+            compCtx.restore();
+          }
+        }
+
+        compCtx.globalAlpha = 1;
+        compCtx.drawImage(subCanvas, 0, 0, width, height);
+        compCtx.drawImage(textCanvas, 0, 0, width, height);
+      };
+
       const step = () => {
+        if (isSwitching) {
+          requestAnimationFrame(step);
+          return;
+        }
         try {
-          const elapsedSec = (performance.now() - startPerf) / 1000;
+          const elapsedSec = Math.max(0, (performance.now() - startPerf - pausedMs) / 1000);
           const t = elapsedSec;
           if (t >= project.duration) {
             onProgress(100, elapsedSec, 0);
@@ -310,6 +570,57 @@ export async function exportTimeline({ project, presetId, onProgress }: ExportOp
 
           const activeVid = findActiveClip(project, 'video', t);
           const trans = activeVid ? evaluateTransition(project.tracks, activeVid.clip, t) : null;
+
+          if (activeVid && activeVid.clip.id !== lastActiveClipId) {
+            if (lastActiveClip) {
+              captureOutgoingSnapshot(lastActiveClip, lastActiveUseGl);
+            }
+            const nextClip = activeVid.clip;
+            const localVidTime = Math.max(0, t - nextClip.startTime);
+            const targetTime = Math.max(0, localVidTime * nextClip.speed + nextClip.trimStart);
+            isSwitching = true;
+            const switchStart = performance.now();
+            if (recorder.state === 'recording') {
+              try {
+                recorder.pause();
+              } catch {
+                // ignore if pause unsupported
+              }
+            }
+            void (async () => {
+              try {
+                await waitForVideoFrame(videoEl, nextClip.sourceUrl, targetTime, 3000);
+                videoEl.playbackRate = nextClip.speed;
+                (videoEl as HTMLMediaElement & { preservesPitch?: boolean }).preservesPitch =
+                  nextClip.preservesPitch ?? true;
+                videoGain.gain.value =
+                  activeVid.muted || nextClip.muted || nextClip.audioDetached
+                    ? 0
+                    : Math.max(0, Math.min(2, (nextClip.volume ?? 1) * computeAudioFadeMultiplier(nextClip, localVidTime)));
+                lastActiveClipId = nextClip.id;
+                lastActiveClip = nextClip;
+                lastActiveUseGl = clipRequiresWebGL(nextClip);
+                if (lastActiveUseGl) {
+                  renderer.renderFrame(videoEl, nextClip, localVidTime);
+                }
+                await videoEl.play().catch(() => {});
+                renderCompositeFrame(t, activeVid, trans, lastActiveUseGl);
+              } finally {
+                pausedMs += performance.now() - switchStart;
+                if (recorder.state === 'paused') {
+                  try {
+                    recorder.resume();
+                  } catch {
+                    // ignore if resume unsupported
+                  }
+                }
+                isSwitching = false;
+                requestAnimationFrame(step);
+              }
+            })();
+            return;
+          }
+
           let useGlForActive = false;
 
           if (activeVid) {
@@ -320,12 +631,11 @@ export async function exportTimeline({ project, presetId, onProgress }: ExportOp
                 ? 0
                 : Math.max(0, Math.min(2, (activeVid.clip.volume ?? 1) * fadeMult));
 
-            if (videoEl.src !== activeVid.clip.sourceUrl) videoEl.src = activeVid.clip.sourceUrl;
             const target = localVidTime * activeVid.clip.speed + activeVid.clip.trimStart;
             if (videoEl.playbackRate !== activeVid.clip.speed) videoEl.playbackRate = activeVid.clip.speed;
             (videoEl as HTMLMediaElement & { preservesPitch?: boolean }).preservesPitch =
               activeVid.clip.preservesPitch ?? true;
-            if (videoEl.readyState >= 1 && Math.abs(videoEl.currentTime - target) > 0.2) {
+            if (videoEl.readyState >= 1 && Math.abs(videoEl.currentTime - target) > 0.35) {
               videoEl.currentTime = Math.max(0, target);
             }
             if (videoEl.paused) void videoEl.play().catch(() => {});
@@ -334,11 +644,19 @@ export async function exportTimeline({ project, presetId, onProgress }: ExportOp
             if (useGlForActive) {
               renderer.renderFrame(videoEl, activeVid.clip, localVidTime);
             }
+            lastActiveClip = activeVid.clip;
+            lastActiveUseGl = useGlForActive;
 
-            if (trans?.outgoingClip) {
+            const remainingInClip = activeVid.clip.startTime + activeVid.clip.duration - t;
+            if (remainingInClip <= 0.5 && videoEl.readyState >= 2) {
+              captureOutgoingSnapshot(activeVid.clip, useGlForActive);
+            }
+
+            if (trans?.outgoingClip && outgoingSnapClipId !== trans.outgoingClip.id) {
               const outClip = trans.outgoingClip;
-              if (prevVideoEl.src !== outClip.sourceUrl) prevVideoEl.src = outClip.sourceUrl;
-              const outTarget = Math.max(0, (t - outClip.startTime) * outClip.speed + outClip.trimStart);
+              applySafeSource(prevVideoEl, outClip.sourceUrl);
+              const maxOut = outClip.trimStart + outClip.duration * outClip.speed - 0.05;
+              const outTarget = Math.max(outClip.trimStart, Math.min(maxOut, (t - outClip.startTime) * outClip.speed + outClip.trimStart));
               if (prevVideoEl.readyState >= 1 && Math.abs(prevVideoEl.currentTime - outTarget) > 0.25) {
                 prevVideoEl.currentTime = outTarget;
               }
@@ -359,12 +677,12 @@ export async function exportTimeline({ project, presetId, onProgress }: ExportOp
               activeAud.muted || activeAud.clip.muted
                 ? 0
                 : Math.max(0, Math.min(2, (activeAud.clip.volume ?? 1) * fadeMult));
-            if (audioEl.src !== activeAud.clip.sourceUrl) audioEl.src = activeAud.clip.sourceUrl;
+            applySafeSource(audioEl, activeAud.clip.sourceUrl);
             const target = localAudTime * activeAud.clip.speed + activeAud.clip.trimStart;
             if (audioEl.playbackRate !== activeAud.clip.speed) audioEl.playbackRate = activeAud.clip.speed;
             (audioEl as HTMLMediaElement & { preservesPitch?: boolean }).preservesPitch =
               activeAud.clip.preservesPitch ?? true;
-            if (audioEl.readyState >= 1 && Math.abs(audioEl.currentTime - target) > 0.2) {
+            if (audioEl.readyState >= 1 && Math.abs(audioEl.currentTime - target) > 0.35) {
               audioEl.currentTime = Math.max(0, target);
             }
             if (audioEl.paused) void audioEl.play().catch(() => {});
@@ -372,97 +690,7 @@ export async function exportTimeline({ project, presetId, onProgress }: ExportOp
             audioEl.pause();
           }
 
-          const subs = project.tracks
-            .filter((tr) => tr.type === 'subtitle' && !tr.muted)
-            .flatMap((tr) => tr.clips.filter((c) => t >= c.startTime && t < c.startTime + c.duration));
-          const subKey = subs.map((s) => s.id).join(',');
-          if (subKey !== lastSubKey) {
-            lastSubKey = subKey;
-            renderSubtitles(subCanvas, subs);
-          }
-
-          const freeTexts = project.tracks
-            .filter((tr) => tr.type === 'text' && !tr.muted)
-            .flatMap((tr) => tr.clips.filter((c) => c.freeText && t >= c.startTime && t < c.startTime + c.duration));
-          const textKey = freeTexts.map((tx) => tx.id).join(',');
-          if (textKey !== lastTextKey) {
-            lastTextKey = textKey;
-            renderFreeTexts(textCanvas, freeTexts);
-          }
-
-          if (compCtx) {
-            compCtx.globalAlpha = 1;
-            compCtx.fillStyle = '#000000';
-            compCtx.fillRect(0, 0, width, height);
-
-            const drawActiveAt = (dx: number, dy: number) => {
-              if (!activeVid) return;
-              if (useGlForActive) {
-                compCtx.drawImage(glCanvas, dx, dy, width, height);
-              } else {
-                drawVideoDirect(compCtx, videoEl, activeVid.clip, dx, dy, width, height);
-              }
-            };
-
-            const drawOutgoingAt = (dx: number, dy: number) => {
-              const outClip = trans?.outgoingClip;
-              if (!outClip) return;
-              if (clipRequiresWebGL(outClip)) {
-                compCtx.drawImage(prevGlCanvas, dx, dy, width, height);
-              } else {
-                drawVideoDirect(compCtx, prevVideoEl, outClip, dx, dy, width, height);
-              }
-            };
-
-            if (!trans) {
-              drawActiveAt(0, 0);
-            } else if (trans.type === 'fade') {
-              compCtx.globalAlpha = trans.incomingOpacity ?? trans.progress;
-              drawActiveAt(0, 0);
-            } else if (trans.type === 'crossfade') {
-              if (trans.outgoingClip) {
-                compCtx.globalAlpha = 1 - trans.progress;
-                drawOutgoingAt(0, 0);
-              }
-              compCtx.globalAlpha = trans.progress;
-              drawActiveAt(0, 0);
-            } else if (trans.type === 'slide-left') {
-              if (trans.outgoingClip) drawOutgoingAt(-trans.progress * width, 0);
-              drawActiveAt((1 - trans.progress) * width, 0);
-            } else if (trans.type === 'slide-right') {
-              if (trans.outgoingClip) drawOutgoingAt(trans.progress * width, 0);
-              drawActiveAt(-(1 - trans.progress) * width, 0);
-            }
-
-            // Picture-in-Picture / Image overlays
-            compCtx.globalAlpha = 1;
-            for (const tr of project.tracks) {
-              if (tr.type !== 'overlay' || tr.muted) continue;
-              for (const ovClip of tr.clips) {
-                if (!ovClip.overlay || !ovClip.sourceUrl || t < ovClip.startTime || t >= ovClip.startTime + ovClip.duration) continue;
-                const img = imageCache.get(ovClip.sourceUrl);
-                if (!img || !img.complete || img.naturalWidth <= 0) continue;
-                const ov = ovClip.overlay;
-                const targetW = width * 0.35 * Math.max(0.15, Math.min(2, ov.scale));
-                const targetH = targetW * (img.naturalHeight / Math.max(1, img.naturalWidth));
-                compCtx.save();
-                compCtx.globalAlpha = Math.max(0.05, Math.min(1, ov.opacity));
-                compCtx.drawImage(
-                  img,
-                  ov.x * width - targetW / 2,
-                  ov.y * height - targetH / 2,
-                  targetW,
-                  targetH,
-                );
-                compCtx.restore();
-              }
-            }
-
-            compCtx.globalAlpha = 1;
-            compCtx.drawImage(subCanvas, 0, 0, width, height);
-            compCtx.drawImage(textCanvas, 0, 0, width, height);
-          }
-
+          renderCompositeFrame(t, activeVid, trans, useGlForActive);
           requestAnimationFrame(step);
         } catch (err) {
           console.error('[videoExporter] Frame render error:', err);
@@ -486,6 +714,10 @@ export async function exportTimeline({ project, presetId, onProgress }: ExportOp
         reject(err instanceof Error ? err : new Error('Falha ao finalizar gravação.'));
       }
     });
+
+    if (chunks.length === 0 || blob.size <= 0) {
+      throw new Error('O vídeo exportado ficou vazio. Verifique se o clipe carregou corretamente e tente o preset Rápido.');
+    }
 
     return { blob, filename: `FrameFlow-${preset.id}-${Date.now()}.${ext}` };
   } catch (err) {

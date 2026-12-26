@@ -179,6 +179,9 @@ export function PlayerPreview() {
   const dims = PREVIEW_DIMS[project.aspectRatio ?? '9:16'];
   const videoRef = useRef<VideoWithRVFC | null>(null);
   const prevVideoRef = useRef<HTMLVideoElement | null>(null);
+  const outgoingCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const outgoingSnapClipIdRef = useRef<string | null>(null);
+  const prevClipObjRef = useRef<Clip | null>(null);
   const audioTrackRef = useRef<HTMLAudioElement | null>(null);
   const stageBoxRef = useRef<HTMLDivElement | null>(null);
   const dragTextRef = useRef<{ clipId: string } | null>(null);
@@ -243,6 +246,37 @@ export function PlayerPreview() {
     };
   }, []);
 
+  const captureOutgoingFrame = useCallback((sourceVideo: HTMLVideoElement, clip: Clip) => {
+    const outCanvas = outgoingCanvasRef.current;
+    if (!outCanvas || sourceVideo.readyState < 2) return;
+    const ctx = outCanvas.getContext('2d');
+    if (!ctx) return;
+    const w = outCanvas.width;
+    const h = outCanvas.height;
+    const vw = sourceVideo.videoWidth || w;
+    const vh = sourceVideo.videoHeight || h;
+    const va = vw / Math.max(1, vh);
+    const ca = w / Math.max(1, h);
+    const drawW = va > ca ? w : h * va;
+    const drawH = va > ca ? w / va : h;
+
+    const crop = clip.crop;
+    const scale = crop ? Math.max(1, Math.min(3, crop.scale)) : 1;
+    const panX = crop ? crop.x * w : 0;
+    const panY = crop ? crop.y * h : 0;
+
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+    ctx.filter = buildCssFilter(clip.colorAdjust) ?? 'none';
+    ctx.translate(w / 2 + panX, h / 2 + panY);
+    ctx.scale(scale, scale);
+    ctx.drawImage(sourceVideo, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+    outgoingSnapClipIdRef.current = clip.id;
+  }, []);
+
   const applyTransitionVisuals = useCallback(
     (time: number, activeClip: Clip | undefined) => {
       const inEl = incomingLayerRef.current;
@@ -265,8 +299,33 @@ export function PlayerPreview() {
       if (trans.type === 'fade') {
         inEl.style.opacity = String(trans.incomingOpacity ?? p);
         inEl.style.transform = 'translateX(0%)';
-        if (outEl) outEl.style.opacity = '0';
-      } else if (trans.type === 'crossfade') {
+        if (outEl) {
+          outEl.style.opacity = '0';
+          outEl.style.transform = 'translateX(0%)';
+        }
+        return;
+      }
+
+      if (trans.outgoingClip && prevVideo && outgoingSnapClipIdRef.current !== trans.outgoingClip.id) {
+        const outClip = trans.outgoingClip;
+        prevClipObjRef.current = outClip;
+        const maxOut = Math.max(outClip.trimStart, outClip.trimStart + outClip.duration * outClip.speed - 0.05);
+        const outTarget = Math.max(
+          outClip.trimStart,
+          Math.min(maxOut, (time - outClip.startTime) * outClip.speed + outClip.trimStart),
+        );
+        if (prevVideo.getAttribute('data-clip-id') !== outClip.id) {
+          prevVideo.setAttribute('data-clip-id', outClip.id);
+          prevVideo.src = outClip.sourceUrl;
+          prevVideo.load();
+        } else if (prevVideo.readyState >= 1 && Math.abs(prevVideo.currentTime - outTarget) > 0.08) {
+          prevVideo.currentTime = outTarget;
+        } else if (prevVideo.readyState >= 2) {
+          captureOutgoingFrame(prevVideo, outClip);
+        }
+      }
+
+      if (trans.type === 'crossfade') {
         inEl.style.opacity = String(p);
         inEl.style.transform = 'translateX(0%)';
         if (outEl) {
@@ -288,20 +347,8 @@ export function PlayerPreview() {
           outEl.style.transform = `translateX(${p * 100}%)`;
         }
       }
-
-      if (trans.outgoingClip && prevVideo) {
-        const outClip = trans.outgoingClip;
-        if (prevVideo.getAttribute('data-clip-id') !== outClip.id) {
-          prevVideo.setAttribute('data-clip-id', outClip.id);
-          prevVideo.src = outClip.sourceUrl;
-        }
-        const outTarget = Math.max(0, (time - outClip.startTime) * outClip.speed + outClip.trimStart);
-        if (prevVideo.readyState >= 1 && Math.abs(prevVideo.currentTime - outTarget) > 0.2) {
-          prevVideo.currentTime = outTarget;
-        }
-      }
     },
-    [project.tracks],
+    [project.tracks, captureOutgoingFrame],
   );
 
   const syncAudioTrackAt = useCallback(
@@ -494,7 +541,11 @@ export function PlayerPreview() {
           const speed = Math.max(0.25, clip.speed);
           liveTime = clip.startTime + Math.max(0, currentVideo.currentTime - clip.trimStart) / speed;
           const clipEnd = clip.startTime + clip.duration;
+          if (clipEnd - liveTime <= 0.5) {
+            captureOutgoingFrame(currentVideo, clip);
+          }
           if (liveTime >= clipEnd - 0.02) {
+            captureOutgoingFrame(currentVideo, clip);
             const nextClip = findNextClip(project.tracks, clip);
             if (nextClip && nextClip.startTime <= clipEnd + 0.05) {
               liveTime = Math.max(liveTime, nextClip.startTime);
@@ -555,7 +606,7 @@ export function PlayerPreview() {
       audioTrackRef.current?.pause();
       setCurrentTime(getLiveTime());
     };
-  }, [isPlaying, project.tracks, project.duration, useWebGLPreview, applyTransitionVisuals, syncAudioTrackAt, getLiveTime, publishLiveTime, setCurrentTime, setPlaying, syncSubtitlesAt]);
+  }, [isPlaying, project.tracks, project.duration, useWebGLPreview, applyTransitionVisuals, captureOutgoingFrame, syncAudioTrackAt, getLiveTime, publishLiveTime, setCurrentTime, setPlaying, syncSubtitlesAt]);
 
   const handleVideoFrameReady = () => {
     const video = videoRef.current;
@@ -576,10 +627,31 @@ export function PlayerPreview() {
     } else if (useWebGLPreview && renderer) {
       renderer.renderFrame(video, clip, localTime);
     }
+    applyTransitionVisuals(live, clip);
+  };
+
+  const handlePrevVideoReady = () => {
+    const prevVideo = prevVideoRef.current;
+    const outClip = prevClipObjRef.current;
+    if (!prevVideo || !outClip) return;
+    const maxOut = Math.max(outClip.trimStart, outClip.trimStart + outClip.duration * outClip.speed - 0.05);
+    if (prevVideo.readyState >= 1 && Math.abs(prevVideo.currentTime - maxOut) > 0.1 && outgoingSnapClipIdRef.current !== outClip.id) {
+      try {
+        prevVideo.currentTime = maxOut;
+      } catch {
+        // ignore seek before ready
+      }
+    }
+    if (prevVideo.readyState >= 2) {
+      captureOutgoingFrame(prevVideo, outClip);
+    }
   };
 
   const handleVideoEnded = () => {
     if (!isPlaying || !activeVideo) return;
+    if (videoRef.current) {
+      captureOutgoingFrame(videoRef.current, activeVideo.clip);
+    }
     const nextClip = findNextClip(project.tracks, activeVideo.clip);
     if (nextClip) {
       const nextTime = Math.max(getLiveTime(), nextClip.startTime);
@@ -671,15 +743,23 @@ export function PlayerPreview() {
           className={`relative flex ${dims.aspectClass} h-full max-h-full max-w-full items-center justify-center overflow-hidden border border-white/[0.09] bg-black`}
         >
           <div ref={outgoingLayerRef} className="pointer-events-none absolute inset-0 h-full w-full opacity-0">
+            <canvas
+              ref={outgoingCanvasRef}
+              width={dims.width}
+              height={dims.height}
+              className="h-full w-full object-contain"
+            />
             <video
               ref={prevVideoRef}
               playsInline
               muted
               preload="auto"
-              className="h-full w-full object-contain"
+              onLoadedData={handlePrevVideoReady}
+              onSeeked={handlePrevVideoReady}
+              className="hidden"
             />
           </div>
-          <div ref={incomingLayerRef} className="relative h-full w-full bg-black">
+          <div ref={incomingLayerRef} className="relative h-full w-full">
             <video
               ref={videoRef}
               playsInline

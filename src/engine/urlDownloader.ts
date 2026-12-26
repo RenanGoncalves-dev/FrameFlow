@@ -274,7 +274,12 @@ export async function downloadFromUrl(options: {
   const mode = options.mode;
   const cookiesText = options.cookiesText?.trim() ?? '';
 
-  // 1. Desktop Tauri (yt-dlp + ffmpeg nativo)
+  const customBackendUrl =
+    options.backendUrl && options.backendUrl.trim() && options.backendUrl.trim() !== DEFAULT_BACKEND_URL
+      ? options.backendUrl.trim()
+      : undefined;
+
+  // 1. Desktop Tauri (yt-dlp + ffmpeg nativo + fallback Piped/Invidious)
   if (isTauriDesktop()) {
     try {
       const res = await invoke<{ title: string; file_path: string }>('download_media', {
@@ -292,14 +297,14 @@ export async function downloadFromUrl(options: {
       const msg = err instanceof Error ? err.message : String(err);
       const [friendlyPart, rawPart] = msg.includes('|||') ? msg.split('|||', 2) : [toFriendlyDownloadError(msg), msg];
       console.error('[urlDownloader][Tauri] download_media failed:', msg);
-      if (!options.backendUrl) {
+      if (!customBackendUrl) {
         throw new DownloadError(friendlyPart, rawPart);
       }
     }
   }
 
-  // 2. Android nativo (youtubedl-android + ffmpeg)
-  if (hasAndroidDownloaderBridge() && (!options.backendUrl || options.backendUrl === DEFAULT_BACKEND_URL)) {
+  // 2. Android nativo (youtubedl-android + ffmpeg + fallback Piped/Invidious)
+  if (hasAndroidDownloaderBridge() && !customBackendUrl) {
     ensureNativeCallbackHandler();
     return new Promise<DownloadedMediaResult>((resolve, reject) => {
       const callbackId = crypto.randomUUID();

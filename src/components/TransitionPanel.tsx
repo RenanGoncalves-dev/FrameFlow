@@ -17,7 +17,7 @@ const TRANSITION_OPTIONS: Array<{ type: TransitionType; label: string }> = [
 ];
 
 export function TransitionPanel({ clip, onClose }: TransitionPanelProps) {
-  const { setClipTransition } = useTimelineStore();
+  const { setClipTransition, setCurrentTime, setPlaying } = useTimelineStore();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -33,6 +33,16 @@ export function TransitionPanel({ clip, onClose }: TransitionPanelProps) {
   const handleSelectType = (type: TransitionType) => {
     if (!clip) return;
     setClipTransition(clip.id, { type, duration: currentDuration });
+    if (type !== 'none') {
+      setCurrentTime(Math.max(0, clip.startTime - 0.35));
+      setPlaying(true);
+    }
+  };
+
+  const handlePreviewTransition = () => {
+    if (!clip) return;
+    setCurrentTime(Math.max(0, clip.startTime - 0.45));
+    setPlaying(true);
   };
 
   const handleDurationChange = (duration: number) => {
@@ -114,13 +124,23 @@ export function TransitionPanel({ clip, onClose }: TransitionPanelProps) {
               />
             </label>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="mt-1 flex min-h-[44px] w-full items-center justify-center rounded-[2px] bg-[#FFB800] text-xs font-bold text-[#0B0C0A] md:hidden"
-            >
-              Aplicar
-            </button>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                disabled={currentType === 'none'}
+                onClick={handlePreviewTransition}
+                className="flex min-h-[40px] flex-1 items-center justify-center rounded-[2px] border border-white/[0.09] bg-[#1A1C19] px-3 text-xs font-medium text-[#F2F3F0] hover:border-[#FFB800] disabled:opacity-40"
+              >
+                Testar transição
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex min-h-[40px] flex-1 items-center justify-center rounded-[2px] bg-[#FFB800] text-xs font-bold text-[#0B0C0A] md:hidden"
+              >
+                Aplicar
+              </button>
+            </div>
           </div>
         )}
       </div>
